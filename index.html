@@ -38,7 +38,15 @@
             <label>E-mail<input id="loginEmail" type="email" autocomplete="email" required placeholder="seu@email.com"></label>
             <label>Senha<input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Sua senha"></label>
             <button class="primary" type="submit">Entrar no aplicativo</button>
+            <button type="button" id="btnEsqueciSenha" style="margin-top: 10px; background: none; border: none; color: #38bdf8; cursor: pointer; text-decoration: underline;">
+              Esqueci minha senha
+            </button>
           </form>
+          <div id="boxNovaSenha" class="hidden" style="margin-top: 16px; padding: 14px; border: 1px solid #334155; border-radius: 8px;">
+            <h3>Definir nova senha</h3>
+            <label>Nova senha<input id="inputNovaSenha" type="password" minlength="6" placeholder="Mínimo de 6 caracteres"></label>
+            <button type="button" id="btnSalvarNovaSenha" class="primary" style="margin-top: 10px;">Salvar nova senha</button>
+          </div>
 
           <!-- Formulário de Cadastro com Seleção de Maioridade -->
           <div id="signupForm" class="auth-form hidden">
@@ -274,13 +282,11 @@
                 <button type="button" class="ghost btnBackToAge" style="flex: 1;">Voltar</button>
               </div>
             </form>
-
           </div>
 
           <div id="authMessage" class="message" role="status"></div>
-
-        </div> <!-- fecha auth-panel -->
-      </section> <!-- fecha authView -->
+        </div>
+      </section>
 
       <!-- Área principal do aplicativo após o login -->
       <section id="appView" class="hidden">
@@ -380,7 +386,7 @@
               <label>Categoria de peso<input id="pCategory" readonly></label>
               <label>Existe algum problema de saúde?<select id="pHealthIssue"><option value="false">Não</option><option value="true">Sim</option></select></label>
               <label id="pHealthDetailsWrap" class="hidden">Qual problema de saúde?<input id="pHealthDetails"></label>
-              <label>Autoriza publicação de fotos?<select id="pPhotoAuth"><option value="true">Sim</option><option value="false">Não</option></select></label>
+              <label>Autoriza publicação de imagens nas redes sociais?<select id="pPhotoAuth"><option value="true">Sim</option><option value="false">Não</option></select></label>
               <button class="primary" type="submit">Salvar perfil</button>
               <div id="profileMessage" class="message" role="status"></div>
             </form>

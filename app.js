@@ -562,15 +562,26 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const suMajorSex = document.getElementById('suMajorSex');
-  const suMajorCategory = document.getElementById('suMajorCategory');
-  function catMajor() {
-    if (suMajorWeight && suMajorSex && suMajorCategory) {
-      suMajorCategory.value = calcularCategoriaPeso(suMajorWeight.value, suMajorSex.value);
-    }
+  const admRegSex = document.getElementById('admRegSex');
+const admRegCategory = document.getElementById('admRegCategory');
+
+function normalizarSexoAdmin(valor) {
+  if (valor === 'M') return 'Masculino';
+  if (valor === 'F') return 'Feminino';
+  return valor;
+}
+
+function catAdminReg() {
+  if (admRegWeight && admRegSex && admRegCategory) {
+    admRegCategory.value = calcularCategoriaPeso(
+      admRegWeight.value,
+      normalizarSexoAdmin(admRegSex.value)
+    );
   }
-  if (suMajorSex) suMajorSex.addEventListener('change', catMajor);
-  if (suMajorWeight) suMajorWeight.addEventListener('change', catMajor);
+}
+
+if (admRegSex) admRegSex.addEventListener('change', catAdminReg);
+if (admRegWeight) admRegWeight.addEventListener('change', catAdminReg);
 
   const suMinorSex = document.getElementById('suMinorSex');
   const suMinorCategory = document.getElementById('suMinorCategory');
@@ -620,16 +631,6 @@ document.addEventListener('DOMContentLoaded', () => {
       verificarSaude(pHealthIssue.value, document.getElementById('pHealthDetailsWrap'));
     });
   }
-
-  const admRegSex = document.getElementById('admRegSex');
-  const admRegCategory = document.getElementById('admRegCategory');
-  function atualizarCatAdminReg() {
-    if (admRegWeight && admRegSex && admRegCategory) {
-      admRegCategory.value = calcularCategoriaPeso(admRegWeight.value, admRegSex.value);
-    }
-  }
-  if (admRegSex) admRegSex.addEventListener('change', atualizarCatAdminReg);
-  if (admRegWeight) admRegWeight.addEventListener('change', atualizarCatAdminReg);
 
   const admRegBirth = document.getElementById('admRegBirth');
   if (admRegBirth) {
@@ -2635,5 +2636,61 @@ if ("serviceWorker" in navigator) {
 
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update());
+  });
+}
+const btnEsqueciSenha = document.getElementById("btnEsqueciSenha");
+if (btnEsqueciSenha) {
+  btnEsqueciSenha.addEventListener("click", async () => {
+    const emailInput = document.getElementById("loginEmail");
+    const email = emailInput ? emailInput.value.trim() : "";
+
+    if (!email) {
+      alert("Digite seu e-mail no campo acima antes de clicar em 'Esqueci minha senha'.");
+      if (emailInput) emailInput.focus();
+      return;
+    }
+
+    btnEsqueciSenha.disabled = true;
+    btnEsqueciSenha.textContent = "Enviando...";
+
+    const { error } = await client.auth.resetPasswordForEmail(email, {
+      redirectTo: window.location.origin
+    });
+
+    btnEsqueciSenha.disabled = false;
+    btnEsqueciSenha.textContent = "Esqueci minha senha";
+
+    if (error) {
+      alert("Erro ao enviar e-mail de recuperação: " + error.message);
+    } else {
+      alert("Link de redefinição enviado! Verifique sua caixa de entrada e a pasta de spam.");
+    }
+  });
+}
+
+client.auth.onAuthStateChange((event) => {
+  if (event === "PASSWORD_RECOVERY") {
+    const boxNovaSenha = document.getElementById("boxNovaSenha");
+    if (boxNovaSenha) boxNovaSenha.classList.remove("hidden");
+  }
+});
+
+const btnSalvarNovaSenha = document.getElementById("btnSalvarNovaSenha");
+if (btnSalvarNovaSenha) {
+  btnSalvarNovaSenha.addEventListener("click", async () => {
+    const novaSenha = document.getElementById("inputNovaSenha")?.value || "";
+    if (novaSenha.length < 6) {
+      alert("A nova senha deve ter pelo menos 6 caracteres.");
+      return;
+    }
+
+    const { error } = await client.auth.updateUser({ password: novaSenha });
+    if (error) {
+      alert("Erro ao atualizar senha: " + error.message);
+    } else {
+      alert("Senha alterada com sucesso!");
+      document.getElementById("boxNovaSenha")?.classList.add("hidden");
+      window.history.replaceState({}, document.title, window.location.pathname);
+    }
   });
 }
