@@ -1,0 +1,2625 @@
+// Configuração do cliente Supabase utilizando as chaves do config.js
+const supabaseUrl = window.SUPABASE_URL;
+const supabaseKey = window.SUPABASE_ANON_KEY;
+const client = supabase.createClient(supabaseUrl, supabaseKey);
+
+// ==========================================
+// HIERARQUIA, CORES E LISTRAS DAS FAIXAS
+// ==========================================
+const listaFaixasOrdenadas = [
+  'Branca',
+  'Cinza e Branca',
+  'Cinza',
+  'Cinza e Preta',
+  'Amarela e Branca',
+  'Amarela',
+  'Amarela e Preta',
+  'Laranja e Branca',
+  'Laranja',
+  'Laranja e Preta',
+  'Verde e Branca',
+  'Verde',
+  'Verde e Preta',
+  'Azul',
+  'Roxa',
+  'Marrom',
+  'Preta',
+  'Coral',
+  'Vermelha'
+];
+
+const ordemFaixas = {
+  'Vermelha': 1,
+  'Coral': 2,
+  'Preta': 3,
+  'Marrom': 4,
+  'Roxa': 5,
+  'Azul': 6,
+  'Verde e Preta': 7,
+  'Verde': 8,
+  'Verde e Branca': 9,
+  'Laranja e Preta': 10,
+  'Laranja': 11,
+  'Laranja e Branca': 12,
+  'Amarela e Preta': 13,
+  'Amarela': 14,
+  'Amarela e Branca': 15,
+  'Cinza e Preta': 16,
+  'Cinza': 17,
+  'Cinza e Branca': 18,
+  'Branca': 19
+};
+
+const coresFaixas = {
+  'Branca': '#ffffff',
+  'Cinza e Branca': '#9ca3af',
+  'Cinza': '#9ca3af',
+  'Cinza e Preta': '#9ca3af',
+  'Amarela e Branca': '#ffcc00',
+  'Amarela': '#ffcc00',
+  'Amarela e Preta': '#ffcc00',
+  'Laranja e Branca': '#ff7f00',
+  'Laranja': '#ff7f00',
+  'Laranja e Preta': '#ff7f00',
+  'Verde e Branca': '#4cd137',
+  'Verde': '#4cd137',
+  'Verde e Preta': '#4cd137',
+  'Azul': 'rgba(0, 0, 255, 0.2)',
+  'Roxa': 'rgba(128, 0, 128, 0.3)',
+  'Marrom': 'rgba(139, 69, 19, 0.3)',
+  'Preta': 'rgba(50, 50, 50, 0.4)',
+  'Coral': 'rgba(255, 127, 80, 0.25)',
+  'Vermelha': 'rgba(220, 20, 60, 0.25)'
+};
+
+const faixasClaras = [
+  'Branca',
+  'Cinza e Branca', 'Cinza', 'Cinza e Preta',
+  'Amarela e Branca', 'Amarela', 'Amarela e Preta',
+  'Laranja e Branca', 'Laranja', 'Laranja e Preta',
+  'Verde e Branca', 'Verde', 'Verde e Preta'
+];
+
+function normalizarFaixa(valor) {
+  if (!valor) return 'Branca';
+
+  const limpo = String(valor)
+    .trim()
+    .replace(/^faixa\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+
+  const mapaNormalizacao = {
+    'branca': 'Branca',
+    'cinza e branca': 'Cinza e Branca',
+    'cinza': 'Cinza',
+    'cinza e preta': 'Cinza e Preta',
+    'amarela e branca': 'Amarela e Branca',
+    'amarela': 'Amarela',
+    'amarela e preta': 'Amarela e Preta',
+    'laranja e branca': 'Laranja e Branca',
+    'laranja': 'Laranja',
+    'laranja e preta': 'Laranja e Preta',
+    'verde e branca': 'Verde e Branca',
+    'verde': 'Verde',
+    'verde e preta': 'Verde e Preta',
+    'azul': 'Azul',
+    'roxa': 'Roxa',
+    'marrom': 'Marrom',
+    'preta': 'Preta',
+    'coral': 'Coral',
+    'vermelha': 'Vermelha'
+  };
+
+  return mapaNormalizacao[limpo] || 'Branca';
+}
+
+function inicializarSeletoresFaixa(selectElements) {
+  selectElements.forEach((selectEl) => {
+    if (!selectEl) return;
+    const valorNormalizado = normalizarFaixa(selectEl.value);
+    selectEl.innerHTML = '';
+
+    listaFaixasOrdenadas.forEach((faixa) => {
+      const opt = document.createElement('option');
+      opt.value = faixa;
+      opt.textContent = faixa;
+      selectEl.appendChild(opt);
+    });
+
+    selectEl.value = valorNormalizado;
+  });
+}
+
+function renderizarFaixaComListras(faixaNome) {
+  const faixa = normalizarFaixa(faixaNome);
+  const bgColor = coresFaixas[faixa] || '#ffffff';
+  const textoEscuro = faixasClaras.includes(faixa);
+  const corTexto = textoEscuro ? '#000000' : '#ffffff';
+  const bordaPill = textoEscuro ? '1px solid rgba(0, 0, 0, 0.28)' : '1px solid rgba(255, 255, 255, 0.2)';
+
+  let corListra = null;
+  if (faixa.endsWith('e Branca')) {
+    corListra = '#ffffff';
+  } else if (faixa.endsWith('e Preta')) {
+    corListra = '#111111';
+  }
+
+  const listrasHtml = corListra
+    ? `<span style="display: inline-flex; align-items: center; gap: 3px; margin-right: 7px; vertical-align: middle;">
+        <span style="display: inline-block; width: 3.5px; height: 14px; background: ${corListra}; border: 1px solid rgba(0,0,0,0.55); transform: skewX(-28deg); border-radius: 1px;"></span>
+        <span style="display: inline-block; width: 3.5px; height: 14px; background: ${corListra}; border: 1px solid rgba(0,0,0,0.55); transform: skewX(-28deg); border-radius: 1px;"></span>
+        <span style="display: inline-block; width: 3.5px; height: 14px; background: ${corListra}; border: 1px solid rgba(0,0,0,0.55); transform: skewX(-28deg); border-radius: 1px;"></span>
+      </span>`
+    : '';
+
+  return `
+    <span class="belt-pill" style="display: inline-flex; align-items: center; background-color: ${bgColor}; color: ${corTexto}; border: ${bordaPill}; font-weight: 700; padding: 3px 8px; border-radius: 999px; font-size: 0.78rem;">
+      ${listrasHtml}<span>${escapeHtml(faixa)}</span>
+    </span>
+  `;
+}
+
+// ==========================================
+// FUNÇÃO DE WHATSAPP PARA MENORES
+// ==========================================
+window.enviarTermosWhatsApp = function(nomeAluno, nomeResponsavel, telefone) {
+  if (!telefone) {
+    alert('Telefone do responsável não cadastrado para este aluno.');
+    return;
+  }
+
+  const foneLimpo = telefone.replace(/\D/g, '');
+  const numeroFinal = foneLimpo.startsWith('55') ? foneLimpo : '55' + foneLimpo;
+
+  const mensagem = `Olá ${nomeResponsavel || 'Responsável'}, tudo bem? Aqui é da Fagner Tateisi Jiu-Jitsu. Estamos enviando os documentos necessários para a matrícula/fichamento do(a) atleta *${nomeAluno}*:\n\n` +
+    `📄 *Termo de Responsabilidade:* \n${window.location.origin}/termo_responsabilidade_fagner_tateisi.pdf\n\n` +
+    `📋 *Ficha de Anamnese:* \n${window.location.origin}/ficha_anamnese_fagner_tateisi.pdf\n\n` +
+    `Por favor, preencha, assine e nos devolva assim que possível. Oss! 🥋`;
+
+  const urlWhatsApp = `https://wa.me/${numeroFinal}?text=${encodeURIComponent(mensagem)}`;
+  window.open(urlWhatsApp, '_blank');
+};
+
+// ==========================================
+// MODAL E VALIDAÇÃO DO REGULAMENTO DO APP
+// ==========================================
+const appTermsModal = document.getElementById('appTermsModal');
+const closeAppTermsModalBtn = document.getElementById('closeAppTermsModalBtn');
+const openAppTermsBtns = document.querySelectorAll('.open-app-terms-btn');
+
+function abrirModalTermosApp() {
+  if (!appTermsModal) return;
+  appTermsModal.classList.remove('hidden');
+  appTermsModal.style.display = 'flex';
+}
+
+function fecharModalTermosApp() {
+  if (!appTermsModal) return;
+  appTermsModal.classList.add('hidden');
+  appTermsModal.style.display = 'none';
+}
+
+if (openAppTermsBtns.length) {
+  openAppTermsBtns.forEach((btn) => {
+    btn.addEventListener('click', abrirModalTermosApp);
+  });
+}
+
+if (closeAppTermsModalBtn) {
+  closeAppTermsModalBtn.addEventListener('click', fecharModalTermosApp);
+}
+
+if (appTermsModal) {
+  appTermsModal.addEventListener('click', (e) => {
+    if (e.target === appTermsModal) fecharModalTermosApp();
+  });
+}
+
+window.validarAceiteTermosApp = function(checkboxId) {
+  const el = document.getElementById(checkboxId);
+  if (!el || !el.checked) {
+    alert('Você precisa ler e aceitar o Regulamento, Condições de Uso e Orientações Iniciais do Aplicativo para concluir o cadastro.');
+    return false;
+  }
+  return true;
+};
+
+// ==========================================
+// TABELA IBJJF - CATEGORIAS DE PESO COM KIMONO
+// ==========================================
+function calcularCategoriaPeso(peso, sexo) {
+  const p = parseFloat(peso);
+  if (isNaN(p) || p <= 0 || !sexo) return '';
+
+  if (sexo === 'Masculino') {
+    if (p <= 57.5) return 'Galo (até 57,50 kg)';
+    if (p <= 64.0) return 'Pluma (até 64,00 kg)';
+    if (p <= 70.0) return 'Pena (até 70,00 kg)';
+    if (p <= 76.0) return 'Leve (até 76,00 kg)';
+    if (p <= 82.3) return 'Médio (até 82,30 kg)';
+    if (p <= 88.3) return 'Meio-Pesado (até 88,30 kg)';
+    if (p <= 94.3) return 'Pesado (até 94,30 kg)';
+    if (p <= 100.5) return 'Super-Pesado (até 100,50 kg)';
+    return 'Pesadíssimo (acima de 100,50 kg)';
+  }
+
+  if (sexo === 'Feminino') {
+    if (p <= 48.5) return 'Galo (até 48,50 kg)';
+    if (p <= 53.5) return 'Pluma (até 53,50 kg)';
+    if (p <= 58.5) return 'Pena (até 58,50 kg)';
+    if (p <= 64.0) return 'Leve (até 64,00 kg)';
+    if (p <= 69.0) return 'Médio (até 69,00 kg)';
+    if (p <= 74.0) return 'Meio-Pesado (até 74,00 kg)';
+    if (p <= 79.3) return 'Pesado (até 79,30 kg)';
+    return 'Super-Pesado (acima de 79,30 kg)';
+  }
+
+  return '';
+}
+
+function obterCategoriaIdade(idade) {
+  if (idade === null || idade === undefined || idade === '' || isNaN(idade)) return '';
+  if (idade >= 4 && idade <= 6) return 'Pré-Mirim';
+  if (idade >= 7 && idade <= 9) return 'Mirim';
+  if (idade >= 10 && idade <= 12) return 'Infantil';
+  if (idade >= 13 && idade <= 15) return 'Infanto-Juvenil';
+  if (idade >= 16 && idade <= 17) return 'Juvenil';
+  if (idade >= 18 && idade <= 29) return 'Adulto';
+  if (idade >= 30 && idade <= 35) return 'Master 1';
+  if (idade >= 36 && idade <= 40) return 'Master 2';
+  if (idade >= 41 && idade <= 45) return 'Master 3';
+  if (idade >= 46 && idade <= 50) return 'Master 4';
+  if (idade >= 51 && idade <= 55) return 'Master 5';
+  if (idade >= 56 && idade <= 60) return 'Master 6';
+  if (idade >= 61 && idade <= 65) return 'Master 7';
+  if (idade >= 66) return 'Master 8';
+  return '';
+}
+
+function inicializarSeletorPeso(selectElement) {
+  if (!selectElement) return;
+  selectElement.innerHTML = '<option value="">Selecione o peso</option>';
+  for (let w = 0; w <= 150; w += 0.5) {
+    const opt = document.createElement('option');
+    opt.value = w.toFixed(1);
+    opt.textContent = `${w.toFixed(1).replace('.', ',')} kg`;
+    selectElement.appendChild(opt);
+  }
+}
+
+function calcularIdade(dataNascimento) {
+  if (!dataNascimento) return '';
+  const hoje = new Date();
+  const nascimento = new Date(dataNascimento + 'T00:00:00');
+  let idade = hoje.getFullYear() - nascimento.getFullYear();
+  const m = hoje.getMonth() - nascimento.getMonth();
+  if (m < 0 || (m === 0 && hoje.getDate() < nascimento.getDate())) {
+    idade--;
+  }
+  return isNaN(idade) ? '' : idade;
+}
+
+function verificarMenorIdade(dataNascimento, elementosWrap) {
+  const idade = calcularIdade(dataNascimento);
+  const isMenor = idade !== '' && idade < 18;
+  elementosWrap.forEach(el => {
+    if (!el) return;
+    if (isMenor) {
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  });
+}
+
+function verificarSaude(valorSelect, wrapElement) {
+  if (!wrapElement) return;
+  if (valorSelect === 'true' || valorSelect === true) {
+    wrapElement.classList.remove('hidden');
+  } else {
+    wrapElement.classList.add('hidden');
+  }
+}
+
+// ==========================================
+// RECORTE DE AVATAR VIA CANVAS
+// ==========================================
+let imagemOriginal = null;
+let escala = 1;
+let offsetX = 0;
+let offsetY = 0;
+let arrastando = false;
+let inicioX = 0;
+let inicioY = 0;
+let arquivoFinalBlob = null;
+
+function atualizarExibicaoAvatar(avatarUrl, fullName) {
+  const iniciais = (fullName || 'FT').substring(0, 2).toUpperCase();
+  const topAvatar = document.getElementById('avatar');
+  const previewImg = document.getElementById('profileAvatarPreview');
+  const fallbackDiv = document.getElementById('profileAvatarFallback');
+
+  if (avatarUrl) {
+    if (topAvatar) {
+      topAvatar.innerHTML = `<img src="${avatarUrl}" alt="Foto" style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit;">`;
+    }
+    if (previewImg && fallbackDiv) {
+      previewImg.src = avatarUrl;
+      previewImg.classList.remove('hidden');
+      fallbackDiv.classList.add('hidden');
+    }
+  } else {
+    if (topAvatar) topAvatar.textContent = iniciais;
+    if (previewImg && fallbackDiv) {
+      previewImg.classList.add('hidden');
+      fallbackDiv.classList.remove('hidden');
+      fallbackDiv.textContent = iniciais;
+    }
+  }
+}
+
+const pAvatarInput = document.getElementById('pAvatarInput');
+const cropModal = document.getElementById('cropModal');
+const cropCanvas = document.getElementById('cropCanvas');
+const cropCtx = cropCanvas ? cropCanvas.getContext('2d') : null;
+
+function desenharCanvas() {
+  if (!cropCtx || !cropCanvas || !imagemOriginal) return;
+  cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+  cropCtx.drawImage(
+    imagemOriginal,
+    offsetX,
+    offsetY,
+    imagemOriginal.width * escala,
+    imagemOriginal.height * escala
+  );
+}
+
+if (pAvatarInput) {
+  pAvatarInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file || !cropCanvas) return;
+
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      imagemOriginal = new Image();
+      imagemOriginal.onload = () => {
+        escala = Math.max(cropCanvas.width / imagemOriginal.width, cropCanvas.height / imagemOriginal.height);
+        offsetX = (cropCanvas.width - imagemOriginal.width * escala) / 2;
+        offsetY = (cropCanvas.height - imagemOriginal.height * escala) / 2;
+
+        desenharCanvas();
+        cropModal?.classList.remove('hidden');
+      };
+      imagemOriginal.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+if (cropCanvas) {
+  cropCanvas.addEventListener('mousedown', (e) => {
+    arrastando = true;
+    inicioX = e.clientX - offsetX;
+    inicioY = e.clientY - offsetY;
+    cropCanvas.style.cursor = 'grabbing';
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!arrastando) return;
+    offsetX = e.clientX - inicioX;
+    offsetY = e.clientY - inicioY;
+    desenharCanvas();
+  });
+
+  window.addEventListener('mouseup', () => {
+    arrastando = false;
+    if (cropCanvas) cropCanvas.style.cursor = 'grab';
+  });
+
+  cropCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const zoomIntensity = 0.1;
+    if (e.deltaY < 0) {
+      escala *= (1 + zoomIntensity);
+    } else {
+      escala /= (1 + zoomIntensity);
+    }
+    desenharCanvas();
+  });
+}
+
+document.getElementById('cancelCrop')?.addEventListener('click', () => {
+  cropModal?.classList.add('hidden');
+  if (pAvatarInput) pAvatarInput.value = '';
+  arquivoFinalBlob = null;
+});
+
+document.getElementById('confirmCrop')?.addEventListener('click', () => {
+  if (!cropCanvas) return;
+  cropCanvas.toBlob((blob) => {
+    if (!blob) return;
+    arquivoFinalBlob = blob;
+
+    const previewImg = document.getElementById('profileAvatarPreview');
+    const fallbackDiv = document.getElementById('profileAvatarFallback');
+    const urlTemp = URL.createObjectURL(blob);
+
+    if (previewImg && fallbackDiv) {
+      previewImg.src = urlTemp;
+      previewImg.classList.remove('hidden');
+      fallbackDiv.classList.add('hidden');
+    }
+
+    cropModal?.classList.add('hidden');
+  }, 'image/jpeg', 0.9);
+});
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const target = tab.dataset.tab;
+    if (target === 'login') {
+      document.getElementById('loginForm')?.classList.remove('hidden');
+      document.getElementById('signupForm')?.classList.add('hidden');
+    } else {
+      document.getElementById('loginForm')?.classList.add('hidden');
+      document.getElementById('signupForm')?.classList.remove('hidden');
+      document.getElementById('signupStepAgeCheck')?.classList.remove('hidden');
+      document.getElementById('signupFormMajor')?.classList.add('hidden');
+      document.getElementById('signupFormMinor')?.classList.add('hidden');
+    }
+  });
+});
+
+document.querySelectorAll('.nav-tab').forEach(nav => {
+  nav.addEventListener('click', () => {
+    document.querySelectorAll('.nav-tab').forEach(n => n.classList.remove('active'));
+    document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
+    nav.classList.add('active');
+    const view = nav.dataset.view;
+    if (view === 'home') document.getElementById('homeSection')?.classList.remove('hidden');
+    if (view === 'profile') document.getElementById('profileSection')?.classList.remove('hidden');
+    if (view === 'students') {
+      document.getElementById('studentsSection')?.classList.remove('hidden');
+      carregarAlunos();
+    }
+    if (view === 'adminRegister') document.getElementById('adminRegisterSection')?.classList.remove('hidden');
+    if (view === 'manage') document.getElementById('manageSection')?.classList.remove('hidden');
+    if (view === 'finance') {
+      document.getElementById('financeSection')?.classList.remove('hidden');
+      if (typeof carregarFinanceiro === 'function') carregarFinanceiro();
+    }
+    if (view === 'about') document.getElementById('aboutSection')?.classList.remove('hidden');
+  });
+});
+
+function mostrarMensagem(elementId, texto, tipo = 'error') {
+  const el = document.getElementById(elementId);
+  if (!el) return;
+  el.textContent = texto;
+  el.className = `message ${tipo}`;
+  setTimeout(() => { el.textContent = ''; el.className = 'message'; }, 5000);
+}
+
+const aboutWhatsappBtn = document.getElementById('aboutWhatsappBtn');
+if (aboutWhatsappBtn) {
+  aboutWhatsappBtn.addEventListener('click', () => {
+    const telefoneEquipe = '5518981192924';
+    const texto = encodeURIComponent('Olá! Gostaria de falar com a equipe Fagner Tateisi Jiu-Jitsu.');
+    window.open(`https://wa.me/${telefoneEquipe}?text=${texto}`, '_blank');
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const suMajorWeight = document.getElementById('suMajorWeight');
+  const suMinorWeight = document.getElementById('suMinorWeight');
+  const profileWeight = document.getElementById('pWeight');
+  const admRegWeight = document.getElementById('admRegWeight');
+  const editWeight = document.getElementById('editWeight');
+
+  inicializarSeletorPeso(suMajorWeight);
+  inicializarSeletorPeso(suMinorWeight);
+  inicializarSeletorPeso(profileWeight);
+  inicializarSeletorPeso(admRegWeight);
+  inicializarSeletorPeso(editWeight);
+
+  inicializarSeletoresFaixa([
+    document.getElementById('suMajorBelt'),
+    document.getElementById('suMinorBelt'),
+    document.getElementById('pBelt'),
+    document.getElementById('admRegBelt'),
+    document.getElementById('editBelt')
+  ]);
+
+  const btnMajorYes = document.getElementById('btnMajorYes');
+  const btnMajorNo = document.getElementById('btnMajorNo');
+  const signupStepAgeCheck = document.getElementById('signupStepAgeCheck');
+  const signupFormMajor = document.getElementById('signupFormMajor');
+  const signupFormMinor = document.getElementById('signupFormMinor');
+
+  if (btnMajorYes && btnMajorNo) {
+    btnMajorYes.addEventListener('click', () => {
+      signupStepAgeCheck?.classList.add('hidden');
+      signupFormMajor?.classList.remove('hidden');
+      signupFormMinor?.classList.add('hidden');
+    });
+
+    btnMajorNo.addEventListener('click', () => {
+      signupStepAgeCheck?.classList.add('hidden');
+      signupFormMinor?.classList.remove('hidden');
+      signupFormMajor?.classList.add('hidden');
+    });
+
+    document.querySelectorAll('.btnBackToAge').forEach(btn => {
+      btn.addEventListener('click', () => {
+        signupFormMajor?.classList.add('hidden');
+        signupFormMinor?.classList.add('hidden');
+        signupStepAgeCheck?.classList.remove('hidden');
+      });
+    });
+  }
+
+  const suMajorSex = document.getElementById('suMajorSex');
+  const suMajorCategory = document.getElementById('suMajorCategory');
+  function catMajor() {
+    if (suMajorWeight && suMajorSex && suMajorCategory) {
+      suMajorCategory.value = calcularCategoriaPeso(suMajorWeight.value, suMajorSex.value);
+    }
+  }
+  if (suMajorSex) suMajorSex.addEventListener('change', catMajor);
+  if (suMajorWeight) suMajorWeight.addEventListener('change', catMajor);
+
+  const suMinorSex = document.getElementById('suMinorSex');
+  const suMinorCategory = document.getElementById('suMinorCategory');
+  function catMinor() {
+    if (suMinorWeight && suMinorSex && suMinorCategory) {
+      suMinorCategory.value = calcularCategoriaPeso(suMinorWeight.value, suMinorSex.value);
+    }
+  }
+  if (suMinorSex) suMinorSex.addEventListener('change', catMinor);
+  if (suMinorWeight) suMinorWeight.addEventListener('change', catMinor);
+
+  const suMajorHealth = document.getElementById('suMajorHealthIssue');
+  if (suMajorHealth) suMajorHealth.addEventListener('change', () => verificarSaude(suMajorHealth.value, document.getElementById('suMajorHealthDetailsWrap')));
+  const suMajorDis = document.getElementById('suMajorDisability');
+  if (suMajorDis) suMajorDis.addEventListener('change', () => verificarSaude(suMajorDis.value, document.getElementById('suMajorDisabilityDetailsWrap')));
+
+  const suMinorHealth = document.getElementById('suMinorHealthIssue');
+  if (suMinorHealth) suMinorHealth.addEventListener('change', () => verificarSaude(suMinorHealth.value, document.getElementById('suMinorHealthDetailsWrap')));
+  const suMinorDis = document.getElementById('suMinorDisability');
+  if (suMinorDis) suMinorDis.addEventListener('change', () => verificarSaude(suMinorDis.value, document.getElementById('suMinorDisabilityDetailsWrap')));
+
+  const pSex = document.getElementById('pSex');
+  const pCategory = document.getElementById('pCategory');
+  function atualizarCatPerfil() {
+    if (profileWeight && pSex && pCategory) {
+      pCategory.value = calcularCategoriaPeso(profileWeight.value, pSex.value);
+    }
+  }
+  if (pSex) pSex.addEventListener('change', atualizarCatPerfil);
+  if (profileWeight) profileWeight.addEventListener('change', atualizarCatPerfil);
+
+  const pBirth = document.getElementById('pBirth');
+  const pAge = document.getElementById('pAge');
+  if (pBirth) {
+    pBirth.addEventListener('change', () => {
+      if (pAge) pAge.value = calcularIdade(pBirth.value);
+      verificarMenorIdade(pBirth.value, [
+        document.getElementById('pGuardianNameWrap'),
+        document.getElementById('pGuardianPhoneWrap')
+      ]);
+    });
+  }
+
+  const pHealthIssue = document.getElementById('pHealthIssue');
+  if (pHealthIssue) {
+    pHealthIssue.addEventListener('change', () => {
+      verificarSaude(pHealthIssue.value, document.getElementById('pHealthDetailsWrap'));
+    });
+  }
+
+  const admRegSex = document.getElementById('admRegSex');
+  const admRegCategory = document.getElementById('admRegCategory');
+  function atualizarCatAdminReg() {
+    if (admRegWeight && admRegSex && admRegCategory) {
+      admRegCategory.value = calcularCategoriaPeso(admRegWeight.value, admRegSex.value);
+    }
+  }
+  if (admRegSex) admRegSex.addEventListener('change', atualizarCatAdminReg);
+  if (admRegWeight) admRegWeight.addEventListener('change', atualizarCatAdminReg);
+
+  const admRegBirth = document.getElementById('admRegBirth');
+  if (admRegBirth) {
+    admRegBirth.addEventListener('change', () => {
+      verificarMenorIdade(admRegBirth.value, [
+        document.getElementById('admRegGuardianNameWrap'),
+        document.getElementById('admRegGuardianPhoneWrap')
+      ]);
+    });
+  }
+
+  const admRegHealthIssue = document.getElementById('admRegHealthIssue');
+  if (admRegHealthIssue) {
+    admRegHealthIssue.addEventListener('change', () => {
+      verificarSaude(admRegHealthIssue.value, document.getElementById('admRegHealthDetailsWrap'));
+    });
+  }
+
+  const editSex = document.getElementById('editSex');
+  const editCategory = document.getElementById('editCategory');
+  function atualizarCatEdit() {
+    if (editWeight && editSex && editCategory) {
+      editCategory.value = calcularCategoriaPeso(editWeight.value, editSex.value);
+    }
+  }
+  if (editSex) editSex.addEventListener('change', atualizarCatEdit);
+  if (editWeight) editWeight.addEventListener('change', atualizarCatEdit);
+
+  const editBirth = document.getElementById('editBirth');
+  if (editBirth) {
+    editBirth.addEventListener('change', () => {
+      verificarMenorIdade(editBirth.value, [
+        document.getElementById('editGuardianNameWrap'),
+        document.getElementById('editGuardianPhoneWrap')
+      ]);
+    });
+  }
+
+  const editHealthIssue = document.getElementById('editHealthIssue');
+  if (editHealthIssue) {
+    editHealthIssue.addEventListener('change', () => {
+      verificarSaude(editHealthIssue.value, document.getElementById('editHealthDetailsWrap'));
+    });
+  }
+
+  const modal = document.getElementById('adminEditModal');
+  if (modal) {
+    const closeModal = () => modal.classList.add('hidden');
+    document.getElementById('closeEditModal')?.addEventListener('click', closeModal);
+    document.getElementById('cancelEditModal')?.addEventListener('click', closeModal);
+  }
+});
+
+const signupFormMajorEl = document.getElementById('signupFormMajor');
+if (signupFormMajorEl) {
+  signupFormMajorEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!window.validarAceiteTermosApp('acceptAppTermsMajor')) return;
+    const birthDate = document.getElementById('suMajorBirth').value;
+    const idade = calcularIdade(birthDate);
+
+    if (idade === '' || idade < 18) {
+      mostrarMensagem('authMessage', 'Cadastro somente para maiores de 18 anos. A data de nascimento informada indica menoridade.', 'error');
+      return;
+    }
+
+    const inviteCode = document.getElementById('suMajorInviteCode')?.value.trim() || '';
+    const { data: conviteValido, error: conviteError } = await client.rpc('validar_e_consumir_convite', { p_code: inviteCode });
+    if (conviteError || !conviteValido) {
+      mostrarMensagem('authMessage', 'Código de convite inválido, expirado ou já utilizado. Solicite um código ao professor.', 'error');
+      return;
+    }
+
+    const email = document.getElementById('suMajorEmail').value;
+    const password = document.getElementById('suMajorPassword').value;
+    const full_name = document.getElementById('suMajorName').value;
+    const phone = document.getElementById('suMajorPhone').value;
+    const city = document.getElementById('suMajorCity').value;
+    const sex = document.getElementById('suMajorSex').value || null;
+    const belt = normalizarFaixa(document.getElementById('suMajorBelt').value);
+    const degree = parseInt(document.getElementById('suMajorDegree').value) || 0;
+    const weight = parseFloat(document.getElementById('suMajorWeight').value) || null;
+    const weight_category = document.getElementById('suMajorCategory').value || null;
+
+    const has_health_issue = document.getElementById('suMajorHealthIssue').value === 'true';
+    const health_issue_details = has_health_issue ? (document.getElementById('suMajorHealthDetails').value || null) : null;
+    const has_disability = document.getElementById('suMajorDisability').value === 'true';
+    const disability_details = has_disability ? (document.getElementById('suMajorDisabilityDetails').value || null) : null;
+    const photo_authorization = document.getElementById('suMajorPhotoAuth').value === 'true';
+    const due_day = parseInt(document.getElementById('suMajorDueDay')?.value) || 10;
+
+    const { error } = await client.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name, phone, city, birth_date: birthDate, sex, belt, degree, weight, weight_category,
+          has_health_issue, health_issue_details, has_disability, disability_details, photo_authorization,
+          due_day
+        }
+      }
+    });
+
+    if (error) {
+      mostrarMensagem('authMessage', error.message, 'error');
+    } else {
+      mostrarMensagem('authMessage', 'Cadastro realizado com sucesso! Faça login para entrar.', 'success');
+      signupFormMajorEl.reset();
+      signupFormMajorEl.classList.add('hidden');
+      document.getElementById('signupStepAgeCheck')?.classList.remove('hidden');
+      document.getElementById('suMajorHealthDetailsWrap')?.classList.add('hidden');
+      document.getElementById('suMajorDisabilityDetailsWrap')?.classList.add('hidden');
+    }
+  });
+}
+
+const signupFormMinorEl = document.getElementById('signupFormMinor');
+if (signupFormMinorEl) {
+  signupFormMinorEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!window.validarAceiteTermosApp('acceptAppTermsMinor')) return;
+    const birthDate = document.getElementById('suMinorBirth').value;
+    const idade = calcularIdade(birthDate);
+
+    if (idade >= 18) {
+      mostrarMensagem('authMessage', 'A data de nascimento informada indica que o atleta é maior de 18 anos. Use o cadastro para maiores.', 'error');
+      return;
+    }
+
+    const inviteCode = document.getElementById('suMinorInviteCode')?.value.trim() || '';
+    const { data: conviteValido, error: conviteError } = await client.rpc('validar_e_consumir_convite', { p_code: inviteCode });
+    if (conviteError || !conviteValido) {
+      mostrarMensagem('authMessage', 'Código de convite inválido, expirado ou já utilizado. Solicite um código ao professor.', 'error');
+      return;
+    }
+
+    const guardian_email = document.getElementById('suMinorGuardianEmail').value;
+    const email = guardian_email;
+    const password = document.getElementById('suMinorPassword').value;
+
+    const full_name = document.getElementById('suMinorName').value;
+    const phone = document.getElementById('suMinorPhone').value;
+    const city = document.getElementById('suMinorCity').value;
+    const sex = document.getElementById('suMinorSex').value || null;
+    const belt = normalizarFaixa(document.getElementById('suMinorBelt').value);
+    const degree = parseInt(document.getElementById('suMinorDegree').value) || 0;
+    const weight = parseFloat(document.getElementById('suMinorWeight').value) || null;
+    const weight_category = document.getElementById('suMinorCategory').value || null;
+
+    const guardian_name = document.getElementById('suMinorGuardianName').value || null;
+    const guardian_phone = document.getElementById('suMinorGuardianPhone').value || null;
+
+    const has_health_issue = document.getElementById('suMinorHealthIssue').value === 'true';
+    const health_issue_details = has_health_issue ? (document.getElementById('suMinorHealthDetails').value || null) : null;
+    const has_disability = document.getElementById('suMinorDisability').value === 'true';
+    const disability_details = has_disability ? (document.getElementById('suMinorDisabilityDetails').value || null) : null;
+    const photo_authorization = document.getElementById('suMinorPhotoAuth').value === 'true';
+    const due_day = parseInt(document.getElementById('suMinorDueDay')?.value) || 10;
+
+    const { error } = await client.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
+          full_name, phone, city, birth_date: birthDate, sex, belt, degree, weight, weight_category,
+          guardian_name, guardian_phone, guardian_email,
+          has_health_issue, health_issue_details, has_disability, disability_details, photo_authorization,
+          due_day
+        }
+      }
+    });
+
+    if (error) {
+      mostrarMensagem('authMessage', error.message, 'error');
+    } else {
+      mostrarMensagem('authMessage', 'Cadastro do menor realizado! Baixe os termos abaixo ou envie para o seu WhatsApp.', 'success');
+
+      const msgEl = document.getElementById('authMessage');
+      if (msgEl) {
+        msgEl.innerHTML += `
+          <div style="margin-top: 10px; display: flex; gap: 8px; flex-wrap: wrap;">
+            <a href="termo_responsabilidade_fagner_tateisi.pdf" target="_blank" style="background: #d4af37; color: #000; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 0.85rem;">📄 Baixar Termo de Responsabilidade</a>
+            <a href="ficha_anamnese_fagner_tateisi.pdf" target="_blank" style="background: #d4af37; color: #000; padding: 6px 12px; border-radius: 4px; text-decoration: none; font-weight: bold; font-size: 0.85rem;">📋 Baixar Ficha de Anamnese</a>
+          </div>
+        `;
+      }
+
+      signupFormMinorEl.reset();
+      signupFormMinorEl.classList.add('hidden');
+      document.getElementById('signupStepAgeCheck')?.classList.remove('hidden');
+      document.getElementById('suMinorHealthDetailsWrap')?.classList.add('hidden');
+      document.getElementById('suMinorDisabilityDetailsWrap')?.classList.add('hidden');
+
+      if (guardian_phone && typeof window.enviarTermosWhatsApp === 'function') {
+        if (confirm('Cadastro concluído! Deseja receber os links do Termo de Responsabilidade e da Ficha de Anamnese no WhatsApp agora?')) {
+          window.enviarTermosWhatsApp(full_name, guardian_name, guardian_phone);
+        }
+      }
+    }
+  });
+}
+
+const adminRegisterForm = document.getElementById('adminRegisterForm');
+if (adminRegisterForm) {
+  adminRegisterForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('admRegEmail')?.value || '';
+    const password = document.getElementById('admRegPassword')?.value || '';
+    const full_name = document.getElementById('admRegName')?.value || '';
+    const phone = document.getElementById('admRegPhone')?.value || '';
+    const city = document.getElementById('admRegCity')?.value || '';
+    const birth_date = document.getElementById('admRegBirth')?.value || null;
+    const sex = document.getElementById('admRegSex')?.value || null;
+    const belt = normalizarFaixa(document.getElementById('admRegBelt')?.value || 'Branca');
+    const degree = parseInt(document.getElementById('admRegDegree')?.value) || 0;
+    const weight = parseFloat(document.getElementById('admRegWeight')?.value) || null;
+    const weight_category = document.getElementById('admRegCategory')?.value || null;
+    const guardian_name = document.getElementById('admRegGuardianName')?.value || null;
+    const guardian_phone = document.getElementById('admRegGuardianPhone')?.value || null;
+    const has_health_issue = document.getElementById('admRegHealthIssue')?.value === 'true';
+    const health_issue_details = has_health_issue ? (document.getElementById('admRegHealthDetails')?.value || null) : null;
+    const photo_authorization = document.getElementById('admRegPhotoAuth') ? document.getElementById('admRegPhotoAuth').value === 'true' : true;
+
+    const { error } = await client.auth.signUp({
+      email, password,
+      options: {
+        data: {
+          full_name, phone, city, birth_date, sex, belt, degree, weight, weight_category,
+          guardian_name, guardian_phone, has_health_issue, health_issue_details, photo_authorization, is_active: true
+        }
+      }
+    });
+
+    if (error) {
+      console.error("Detalhes do erro no cadastro admin:", error);
+      mostrarMensagem('admRegMessage', error.message, 'error');
+    } else {
+      mostrarMensagem('admRegMessage', 'Aluno cadastrado com sucesso!', 'success');
+
+      const idadeAdm = birth_date ? calcularIdade(birth_date) : null;
+      const foneResp = guardian_phone || phone;
+      if (idadeAdm !== null && idadeAdm < 18 && foneResp && typeof window.enviarTermosWhatsApp === 'function') {
+        if (confirm('Atleta menor de idade! Deseja enviar o Termo de Responsabilidade e a Ficha de Anamnese para o WhatsApp do responsável agora?')) {
+          window.enviarTermosWhatsApp(full_name, guardian_name, foneResp);
+        }
+      }
+
+      adminRegisterForm.reset();
+      if (typeof carregarAlunos === 'function') carregarAlunos();
+    }
+  });
+}
+
+const loginFormEl = document.getElementById('loginForm');
+if (loginFormEl) {
+  loginFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = document.getElementById('loginEmail').value;
+    const password = document.getElementById('loginPassword').value;
+
+    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    if (error) {
+      mostrarMensagem('authMessage', error.message, 'error');
+    } else {
+      verificarSessao();
+    }
+  });
+}
+
+const logoutBtnEl = document.getElementById('logoutBtn');
+if (logoutBtnEl) {
+  logoutBtnEl.addEventListener('click', async () => {
+    await client.auth.signOut();
+    window.location.reload();
+  });
+}
+
+async function verificarSessao() {
+  const { data: { session } } = await client.auth.getSession();
+  if (session) {
+    document.getElementById('authView')?.classList.add('hidden');
+    document.getElementById('appView')?.classList.remove('hidden');
+    document.getElementById('logoutBtn')?.classList.remove('hidden');
+    carregarPerfil(session.user.id);
+    carregarMeusAvisosFinanceiros(session.user.id);
+    carregarComunicados();
+    carregarEnquetes();
+    carregarAniversariantesDoMes();
+  } else {
+    document.getElementById('authView')?.classList.remove('hidden');
+    document.getElementById('appView')?.classList.add('hidden');
+    document.getElementById('logoutBtn')?.classList.add('hidden');
+  }
+}
+
+async function carregarMeusAvisosFinanceiros(userId) {
+  const container = document.getElementById('myPaymentNoticesContainer');
+  const panel = document.getElementById('myPaymentNoticesPanel');
+  if (!container || !userId) return;
+
+  const { data, error } = await client
+    .from('payment_notices')
+    .select('*')
+    .eq('student_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error || !data || data.length === 0) {
+    container.innerHTML = '';
+    panel?.classList.add('hidden');
+    return;
+  }
+
+  panel?.classList.remove('hidden');
+  container.innerHTML = data.map(aviso => `
+    <div style="background: rgba(231, 76, 60, 0.1); border: 1px solid rgba(231, 76, 60, 0.4); border-radius: 8px; padding: 12px; margin-bottom: 10px;">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <strong style="color: #ff6b6b;">${escapeHtml(aviso.title)}</strong>
+        <span class="muted small">${new Date(aviso.created_at).toLocaleDateString('pt-BR')}</span>
+      </div>
+      <p style="margin: 6px 0 8px 0; font-size: 0.9rem;">${escapeHtml(aviso.message)}</p>
+      ${!aviso.is_read ? `<button type="button" class="ghost" onclick="marcarAvisoComoLido('${aviso.id}')" style="padding: 4px 10px; font-size: 0.8rem;">Marcar como lido</button>` : '<span class="muted small">✓ Lido</span>'}
+    </div>
+  `).join('');
+}
+
+window.marcarAvisoComoLido = async function(noticeId) {
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) return;
+  await client.from('payment_notices').update({ is_read: true }).eq('id', noticeId).eq('student_id', session.user.id);
+  carregarMeusAvisosFinanceiros(session.user.id);
+};
+
+async function carregarPerfil(userId) {
+  const { data, error } = await client.from('profiles').select('*').eq('id', userId).single();
+  if (data) {
+    const welcomeEl = document.getElementById('welcomeName');
+    if (welcomeEl && data.full_name) {
+      welcomeEl.textContent = data.full_name.split(' ')[0];
+    }
+    atualizarExibicaoAvatar(data.avatar_url, data.full_name);
+
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = val !== null && val !== undefined ? val : '';
+    };
+
+    setVal('pName', data.full_name);
+    setVal('pBirth', data.birth_date);
+    setVal('pAge', calcularIdade(data.birth_date));
+    setVal('pPhone', data.phone);
+    setVal('pCity', data.city);
+    setVal('pSex', data.sex);
+    setVal('pBelt', normalizarFaixa(data.belt));
+    setVal('pDegree', data.degree || 0);
+    setVal('pWeight', data.weight);
+    setVal('pCategory', data.weight_category);
+
+    setVal('pGuardianName', data.guardian_name);
+    setVal('pGuardianPhone', data.guardian_phone);
+    verificarMenorIdade(data.birth_date, [
+      document.getElementById('pGuardianNameWrap'),
+      document.getElementById('pGuardianPhoneWrap')
+    ]);
+
+    const idadePerfil = calcularIdade(data.birth_date);
+    const wrapTermo = document.getElementById('pTermoUploadWrap');
+    const statusTermo = document.getElementById('termoStatusAtual');
+
+    if (idadePerfil !== '' && idadePerfil < 18) {
+      wrapTermo?.classList.remove('hidden');
+      if (statusTermo) {
+        if (data.termo_assinado_url) {
+          statusTermo.innerHTML = `✅ Documento enviado! <a href="${data.termo_assinado_url}" target="_blank" style="color: #d4af37; text-decoration: underline;">Ver arquivo atual</a>`;
+        } else {
+          statusTermo.innerHTML = `<span style="color: #e74c3c;">⚠️ Nenhum termo assinado enviado ainda.</span>`;
+        }
+      }
+    } else {
+      wrapTermo?.classList.add('hidden');
+    }
+
+    const hasHealth = data.has_health_issue ? 'true' : 'false';
+    setVal('pHealthIssue', hasHealth);
+    setVal('pHealthDetails', data.health_issue_details);
+    verificarSaude(hasHealth, document.getElementById('pHealthDetailsWrap'));
+
+    setVal('pPhotoAuth', data.photo_authorization === false ? 'false' : 'true');
+
+    if (data.role === 'admin') {
+      document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
+      if (typeof carregarCodigosConvite === 'function') carregarCodigosConvite();
+    }
+  }
+}
+
+const profileFormEl = document.getElementById('profileForm');
+if (profileFormEl) {
+  profileFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) {
+      mostrarMensagem('profileMessage', 'Sessão expirada. Faça login novamente.', 'error');
+      return;
+    }
+
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    const textoOriginalBtn = btnSubmit ? btnSubmit.textContent : 'Salvar perfil';
+    if (btnSubmit) {
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = 'Salvando...';
+    }
+
+    const restaurarBotao = () => {
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = textoOriginalBtn;
+      }
+    };
+
+    let novaAvatarUrl = null;
+    const fileInput = document.getElementById('pAvatarInput');
+    const arquivoFotoRaw = fileInput?.files?.[0] || null;
+    const payloadFoto = arquivoFinalBlob || arquivoFotoRaw;
+
+    if (payloadFoto) {
+      const extFoto = arquivoFinalBlob
+        ? 'jpg'
+        : (arquivoFotoRaw.name.split('.').pop() || 'jpg').toLowerCase();
+      const contentTypeFoto = arquivoFinalBlob
+        ? 'image/jpeg'
+        : (arquivoFotoRaw.type || 'image/jpeg');
+      const fileName = `${session.user.id}-${Date.now()}.${extFoto}`;
+
+      const { error: uploadError } = await client.storage
+        .from('avatars')
+        .upload(fileName, payloadFoto, { upsert: true, contentType: contentTypeFoto });
+
+      if (uploadError) {
+        console.error('Erro upload avatar:', uploadError);
+        mostrarMensagem('profileMessage', 'Erro ao enviar a foto: ' + uploadError.message, 'error');
+        restaurarBotao();
+        return;
+      }
+
+      const { data: publicUrlData } = client.storage.from('avatars').getPublicUrl(fileName);
+      novaAvatarUrl = publicUrlData?.publicUrl || null;
+    }
+
+    let novaTermoUrl = null;
+    const termoInput = document.getElementById('pTermoFile');
+    const termoFile = termoInput?.files?.[0] || null;
+
+    if (termoFile) {
+      const termoExt = (termoFile.name.split('.').pop() || 'pdf').toLowerCase();
+      const termoPath = `${session.user.id}/termo-${Date.now()}.${termoExt}`;
+
+      const { error: termoUploadError } = await client.storage
+        .from('Termos-assinados')
+        .upload(termoPath, termoFile, {
+          upsert: true,
+          contentType: termoFile.type || 'application/octet-stream'
+        });
+
+      if (termoUploadError) {
+        console.error('Erro upload termo:', termoUploadError);
+        mostrarMensagem('profileMessage', 'Erro ao enviar o termo: ' + termoUploadError.message, 'error');
+        restaurarBotao();
+        return;
+      }
+
+      const { data: termoUrlData } = client.storage
+        .from('Termos-assinados')
+        .getPublicUrl(termoPath);
+
+      novaTermoUrl = termoUrlData?.publicUrl || null;
+    }
+
+    const has_health_issue = document.getElementById('pHealthIssue')?.value === 'true';
+
+    const updates = {
+      full_name: document.getElementById('pName')?.value || '',
+      birth_date: document.getElementById('pBirth')?.value || null,
+      phone: document.getElementById('pPhone')?.value || null,
+      city: document.getElementById('pCity')?.value || null,
+      sex: document.getElementById('pSex')?.value || null,
+      guardian_name: document.getElementById('pGuardianName')?.value || null,
+      guardian_phone: document.getElementById('pGuardianPhone')?.value || null,
+      belt: normalizarFaixa(document.getElementById('pBelt')?.value || 'Branca'),
+      degree: parseInt(document.getElementById('pDegree')?.value, 10) || 0,
+      weight: parseFloat(document.getElementById('pWeight')?.value) || null,
+      weight_category: document.getElementById('pCategory')?.value || null,
+      has_health_issue,
+      health_issue_details: has_health_issue ? (document.getElementById('pHealthDetails')?.value || null) : null,
+      photo_authorization: document.getElementById('pPhotoAuth')?.value === 'false' ? false : true,
+      updated_at: new Date().toISOString()
+    };
+
+    if (novaAvatarUrl) updates.avatar_url = novaAvatarUrl;
+    if (novaTermoUrl) updates.termo_assinado_url = novaTermoUrl;
+
+    const { error } = await client
+      .from('profiles')
+      .update(updates)
+      .eq('id', session.user.id);
+
+    restaurarBotao();
+
+    if (error) {
+      console.error('Erro update profiles:', error);
+      mostrarMensagem('profileMessage', 'Erro ao salvar perfil: ' + error.message, 'error');
+    } else {
+      mostrarMensagem('profileMessage', 'Perfil atualizado com sucesso!', 'success');
+      if (fileInput) fileInput.value = '';
+      if (termoInput) termoInput.value = '';
+      arquivoFinalBlob = null;
+      await carregarPerfil(session.user.id);
+    }
+  });
+}
+
+let listaComunicadosAtual = [];
+
+async function carregarComunicados() {
+  const container = document.getElementById('announcements');
+  if (!container) return;
+
+  const { data, error } = await client.from('announcements').select('*').order('created_at', { ascending: false });
+
+  if (error || !data || data.length === 0) {
+    container.innerHTML = '<div class="empty">Nenhum comunicado publicado no momento.</div>';
+    return;
+  }
+
+  listaComunicadosAtual = data;
+
+  const { data: { user } } = await client.auth.getUser();
+  let isAdmin = false;
+  if (user) {
+    const { data: profile } = await client.from('profiles').select('role').eq('id', user.id).single();
+    isAdmin = profile && profile.role === 'admin';
+  }
+
+  container.innerHTML = data.map(a => {
+    const botoesAdmin = isAdmin ? `
+      <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; gap: 8px;">
+        <button type="button" onclick="abrirModalEditarComunicado('${a.id}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
+        <button type="button" onclick="deletarComunicado('${a.id}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
+      </div>
+    ` : '';
+
+    return `
+      <article class="announcement-card">
+        <span class="badge">${escapeHtml(a.kind || 'Comunicado')}</span>
+        <h3>${escapeHtml(a.title)}</h3>
+        <p>${escapeHtml(a.body)}</p>
+        <small>${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
+        ${botoesAdmin}
+      </article>
+    `;
+  }).join('');
+}
+
+window.abrirModalEditarComunicado = function(id) {
+  const item = listaComunicadosAtual.find(a => String(a.id) === String(id));
+  if (!item) return;
+
+  document.getElementById('editAnnId').value = item.id;
+  document.getElementById('editAnnTitle').value = item.title || '';
+  document.getElementById('editAnnBody').value = item.body || '';
+  document.getElementById('editAnnouncementModal')?.classList.remove('hidden');
+};
+
+document.getElementById('closeEditAnnModal')?.addEventListener('click', () => {
+  document.getElementById('editAnnouncementModal')?.classList.add('hidden');
+});
+
+document.getElementById('editAnnouncementForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('editAnnId').value;
+  const title = document.getElementById('editAnnTitle').value.trim();
+  const body = document.getElementById('editAnnBody').value.trim();
+
+  const { error } = await client.from('announcements').update({ title, body }).eq('id', id);
+
+  if (error) {
+    alert('Erro ao atualizar comunicado: ' + error.message);
+    return;
+  }
+
+  document.getElementById('editAnnouncementModal')?.classList.add('hidden');
+  carregarComunicados();
+});
+
+window.deletarComunicado = async function(id) {
+  if (!confirm('Tem certeza de que deseja apagar este comunicado?')) return;
+
+  const { error } = await client.from('announcements').delete().eq('id', id);
+
+  if (error) {
+    alert('Erro ao excluir comunicado: ' + error.message);
+    return;
+  }
+
+  carregarComunicados();
+};
+
+const announcementFormEl = document.getElementById('announcementForm');
+if (announcementFormEl) {
+  announcementFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) return;
+
+    const title = document.getElementById('announcementTitle').value;
+    const body = document.getElementById('announcementBody').value;
+    const kind = document.getElementById('aType') ? document.getElementById('aType').value : 'Comunicado';
+
+    const { error } = await client.from('announcements').insert([{ title, body, kind, created_by: session.user.id }]);
+    if (error) {
+      mostrarMensagem('announcementMessage', error.message, 'error');
+    } else {
+      mostrarMensagem('announcementMessage', 'Comunicado publicado com sucesso!', 'success');
+      announcementFormEl.reset();
+      carregarComunicados();
+    }
+  });
+}
+
+let listaEnquetesAtual = [];
+
+async function carregarEnquetes() {
+  const container = document.getElementById('pollsContainer');
+  if (!container) return;
+
+  const { data: polls, error } = await client.from('polls').select('*').order('created_at', { ascending: false });
+  const { data: votes } = await client.from('poll_votes').select('*, profiles:user_id(full_name)');
+
+  if (error || !polls || polls.length === 0) {
+    container.innerHTML = '<div class="empty">Nenhuma enquete ativa no momento.</div>';
+    return;
+  }
+
+  listaEnquetesAtual = polls;
+
+  const { data: { user } } = await client.auth.getUser();
+  let isAdmin = false;
+  let currentUserId = user ? user.id : null;
+
+  if (user) {
+    const { data: profile } = await client.from('profiles').select('role').eq('id', user.id).single();
+    isAdmin = profile && profile.role === 'admin';
+  }
+
+  container.innerHTML = polls.map(poll => {
+    const pollVotes = votes ? votes.filter(v => String(v.poll_id) === String(poll.id)) : [];
+    const totalVotos = pollVotes.length;
+    const jaVotou = pollVotes.some(v => String(v.user_id) === String(currentUserId));
+
+    const dataFormatada = poll.event_date ? new Date(poll.event_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Data a definir';
+
+    let listaVotantesHtml = '';
+    if (isAdmin) {
+      const nomesVotantes = pollVotes.map(v => v.profiles?.full_name || v.profiles?.name || 'Atleta').join(', ') || 'Nenhum voto ainda.';
+      listaVotantesHtml = `
+        <div style="margin-top: 10px; font-size: 0.85rem; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 6px;">
+          <strong>🛡️ Alunos confirmados (${totalVotos}):</strong> <span style="color: #ccc;">${nomesVotantes}</span>
+        </div>
+      `;
+    }
+
+    const botaoVoto = jaVotou ? `
+      <button type="button" onclick="votarEnquete('${poll.id}', 'remover')" style="background: #e74c3c; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">❌ Cancelar minha presença</button>
+    ` : `
+      <button type="button" onclick="votarEnquete('${poll.id}', 'votar')" style="background: #2ecc71; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">✅ Confirmar Presença</button>
+    `;
+
+    const botoesAdminPoll = isAdmin ? `
+      <div style="margin-top: 10px; display: flex; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
+        <button type="button" onclick="abrirModalEditarEnquete('${poll.id}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
+        <button type="button" onclick="deletarEnquete('${poll.id}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
+      </div>
+    ` : '';
+
+    return `
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; margin-bottom: 12px;">
+        <h3 style="margin: 0 0 5px 0; color: #fff;">${escapeHtml(poll.title)}</h3>
+        <p style="margin: 0 0 10px 0; color: #d4af37; font-size: 0.9rem;">📅 ${dataFormatada}</p>
+        <p style="margin: 0 0 12px 0; font-size: 0.9rem; color: #aaa;">Total de confirmações: <strong>${totalVotos}</strong></p>
+
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          ${botaoVoto}
+        </div>
+
+        ${listaVotantesHtml}
+        ${botoesAdminPoll}
+      </div>
+    `;
+  }).join('');
+}
+
+window.votarEnquete = async function(pollId, acao) {
+  const { data: { user } } = await client.auth.getUser();
+  if (!user) {
+    alert('Você precisa estar logado para votar.');
+    return;
+  }
+
+  if (acao === 'votar') {
+    const { error } = await client.from('poll_votes').insert([{ poll_id: pollId, user_id: user.id }]);
+    if (error) {
+      alert('Erro ao registrar voto: ' + error.message);
+      return;
+    }
+  } else {
+    const { error } = await client.from('poll_votes').delete().eq('poll_id', pollId).eq('user_id', user.id);
+    if (error) {
+      alert('Erro ao cancelar voto: ' + error.message);
+      return;
+    }
+  }
+
+  carregarEnquetes();
+};
+
+const pollFormEl = document.getElementById('pollForm');
+if (pollFormEl) {
+  pollFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) {
+      alert('Sessão expirada. Faça login novamente.');
+      return;
+    }
+
+    const title = document.getElementById('pollTitle').value.trim();
+    const event_date = document.getElementById('pollEventDate').value;
+
+    if (!title || !event_date) {
+      alert('Preencha o título e a data da enquete!');
+      return;
+    }
+
+    const { error } = await client.from('polls').insert([{ title, event_date, created_by: session.user.id }]);
+
+    if (error) {
+      alert('Erro ao publicar enquete: ' + error.message);
+      return;
+    }
+
+    pollFormEl.reset();
+    alert('Enquete publicada com sucesso!');
+    carregarEnquetes();
+  });
+}
+
+window.deletarEnquete = async function(id) {
+  if (!confirm('Deseja realmente apagar esta enquete?')) return;
+
+  await client.from('poll_votes').delete().eq('poll_id', id);
+  const { data, error } = await client.from('polls').delete().eq('id', id).select();
+
+  if (error) {
+    alert('Erro ao apagar enquete: ' + error.message);
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    alert('Permissão negada no Supabase! É necessário liberar a política de DELETE na tabela polls.');
+    return;
+  }
+
+  carregarEnquetes();
+};
+
+window.abrirModalEditarEnquete = function(id) {
+  const item = listaEnquetesAtual.find(p => String(p.id) === String(id));
+  if (!item) return;
+
+  document.getElementById('editPollId').value = item.id;
+  document.getElementById('editPollTitle').value = item.title || '';
+  if (item.event_date) {
+    document.getElementById('editPollEventDate').value = item.event_date.slice(0, 16);
+  }
+  document.getElementById('editPollModal')?.classList.remove('hidden');
+};
+
+document.getElementById('closeEditPollModal')?.addEventListener('click', () => {
+  document.getElementById('editPollModal')?.classList.add('hidden');
+});
+
+document.getElementById('editPollForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('editPollId').value;
+  const title = document.getElementById('editPollTitle').value.trim();
+  const event_date = document.getElementById('editPollEventDate').value;
+
+  const { error } = await client.from('polls').update({ title, event_date }).eq('id', id);
+
+  if (error) {
+    alert('Erro ao atualizar enquete: ' + error.message);
+    return;
+  }
+
+  document.getElementById('editPollModal')?.classList.add('hidden');
+  carregarEnquetes();
+});
+
+const btnTabComunicado = document.getElementById('tabManageAnnouncement');
+const btnTabEnquete = document.getElementById('tabManagePoll');
+const formComunicado = document.getElementById('announcementForm');
+const formEnquete = document.getElementById('pollForm');
+
+if (btnTabComunicado && btnTabEnquete && formComunicado && formEnquete) {
+  btnTabEnquete.addEventListener('click', () => {
+    btnTabEnquete.classList.remove('ghost');
+    btnTabEnquete.classList.add('primary');
+    btnTabComunicado.classList.remove('primary');
+    btnTabComunicado.classList.add('ghost');
+
+    formComunicado.classList.add('hidden');
+    formEnquete.classList.remove('hidden');
+  });
+
+  btnTabComunicado.addEventListener('click', () => {
+    btnTabComunicado.classList.remove('ghost');
+    btnTabComunicado.classList.add('primary');
+    btnTabEnquete.classList.remove('primary');
+    btnTabEnquete.classList.add('ghost');
+
+    formComunicado.classList.remove('hidden');
+    formEnquete.classList.add('hidden');
+  });
+}
+
+async function carregarAniversariantesDoMes() {
+  const container = document.getElementById('birthdaysContainer');
+  if (!container) return;
+
+  const mesAtual = new Date().getMonth() + 1;
+
+  const { data, error } = await client
+    .from('profiles')
+    .select('full_name, birth_date, belt, is_active')
+    .eq('is_active', true);
+
+  if (error || !data || data.length === 0) {
+    container.innerHTML = '<span class="muted small">Nenhum aniversariante este mês.</span>';
+    return;
+  }
+
+  const aniversariantes = data.filter(p => {
+    if (!p.birth_date) return false;
+    const mesNascimento = parseInt(String(p.birth_date).split('-')[1], 10);
+    return mesNascimento === mesAtual;
+  });
+
+  if (aniversariantes.length === 0) {
+    container.innerHTML = '<span class="muted small">Nenhum aniversariante este mês.</span>';
+    return;
+  }
+
+  aniversariantes.sort((a, b) => {
+    const diaA = parseInt(String(a.birth_date).split('-')[2], 10);
+    const diaB = parseInt(String(b.birth_date).split('-')[2], 10);
+    return diaA - diaB;
+  });
+
+  container.innerHTML = aniversariantes.map(p => {
+    const dia = String(p.birth_date).split('-')[2]?.slice(0, 2) || '';
+    const nome = typeof escapeHtml === 'function' ? escapeHtml(p.full_name || 'Aluno') : (p.full_name || 'Aluno');
+    const faixa = typeof escapeHtml === 'function' ? escapeHtml(normalizarFaixa(p.belt)) : normalizarFaixa(p.belt);
+
+    return `
+      <div style="background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); font-size: 0.9rem; margin-bottom: 6px;">
+        <strong style="color: #d4af37;">Dia ${dia}</strong> • ${nome} <span class="muted small">(${faixa})</span>
+      </div>
+    `;
+  }).join('');
+}
+
+async function carregarAlunos() {
+  const tbody = document.getElementById('studentsTable');
+  if (!tbody) return;
+
+  const { data: { session } } = await client.auth.getSession();
+  const { data, error } = await client.from('profiles').select('*');
+
+  if (error || !data) {
+    tbody.innerHTML = '<tr><td colspan="6">Erro ao carregar alunos.</td></tr>';
+    return;
+  }
+
+  let isAdmin = false;
+  if (session?.user?.id) {
+    const perfilAtual = data.find(p => p.id === session.user.id);
+    isAdmin = perfilAtual?.role === 'admin';
+  }
+
+  const tableEl = tbody.closest('table');
+  const theadRow = tableEl?.querySelector('thead tr');
+  if (theadRow) {
+    if (isAdmin) {
+      theadRow.innerHTML = `
+        <th>Aluno</th>
+        <th>Cidade</th>
+        <th>Vencimento</th>
+        <th>Faixa / Grau</th>
+        <th>Idade</th>
+        <th>Peso</th>
+      `;
+    } else {
+      theadRow.innerHTML = `
+        <th>Nome</th>
+        <th>Cidade</th>
+        <th>Faixa</th>
+        <th>Idade</th>
+        <th>Cat. Idade</th>
+        <th>Cat. Peso</th>
+      `;
+    }
+  }
+
+  const studentCountEl = document.getElementById('studentCount');
+  if (studentCountEl) {
+    studentCountEl.textContent = `${data.length} alunos`;
+  }
+
+  function renderTable(lista) {
+    const colspanCount = 6;
+
+    if (lista.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${colspanCount}">Nenhum aluno encontrado.</td></tr>`;
+      return;
+    }
+
+    lista.sort((a, b) => {
+      const faixaNormA = normalizarFaixa(a.belt);
+      const faixaNormB = normalizarFaixa(b.belt);
+
+      const faixaA = ordemFaixas[faixaNormA] || 99;
+      const faixaB = ordemFaixas[faixaNormB] || 99;
+      if (faixaA !== faixaB) return faixaA - faixaB;
+
+      const grauA = parseInt(a.degree) || 0;
+      const grauB = parseInt(b.degree) || 0;
+      if (grauA !== grauB) return grauB - grauA;
+
+      return (a.full_name || '').localeCompare(b.full_name || '');
+    });
+
+    tbody.innerHTML = lista.map(s => {
+      const faixa = normalizarFaixa(s.belt);
+      const bgColor = coresFaixas[faixa] || 'transparent';
+      const idadeNum = s.birth_date ? calcularIdade(s.birth_date) : null;
+      const idade = idadeNum !== null ? idadeNum + ' anos' : '-';
+      const pesoStr = s.weight ? s.weight + ' kg' : '-';
+      const categoriaIdade = obterCategoriaIdade(idadeNum) || '-';
+      const categoriaPeso = s.weight_category || '-';
+      const isActive = s.is_active !== false;
+      const ledColor = isActive ? '#2ecc71' : '#7f8c8d';
+      const ledShadow = isActive ? '0 0 8px #2ecc71' : 'none';
+      const ledTitle = isActive ? 'Aluno Ativo' : 'Aluno Inativo';
+
+      const precisaTextoPreto = faixasClaras.includes(faixa);
+      const estiloTexto = precisaTextoPreto ? 'color: #000000 !important;' : '';
+
+      if (!isAdmin) {
+        return `
+          <tr style="cursor: default; background-color: ${bgColor}; ${estiloTexto}" title="Somente visualização">
+            <td style="${estiloTexto}">
+              <strong style="${estiloTexto}">${escapeHtml(s.full_name || 'Sem nome')}</strong>
+            </td>
+            <td style="${estiloTexto}">${escapeHtml(s.city || '-')}</td>
+            <td>${renderizarFaixaComListras(faixa)}</td>
+            <td style="${estiloTexto}">${escapeHtml(idade)}</td>
+            <td style="${estiloTexto}">${escapeHtml(categoriaIdade)}</td>
+            <td style="${estiloTexto}">${escapeHtml(categoriaPeso)}</td>
+          </tr>
+        `;
+      }
+
+      const ehMenor = idadeNum !== null && idadeNum < 18;
+      const foneResp = s.guardian_phone || s.phone || '';
+      const nomeAlunoSafe = (s.full_name || '').replace(/'/g, "\\'");
+      const nomeRespSafe = (s.guardian_name || 'Responsável').replace(/'/g, "\\'");
+      const foneRespSafe = String(foneResp).replace(/'/g, "\\'");
+
+      const botaoWhatsAppMenor = ehMenor ? `
+        <button type="button"
+          onclick="event.stopPropagation(); window.enviarTermosWhatsApp('${nomeAlunoSafe}', '${nomeRespSafe}', '${foneRespSafe}')"
+          style="margin-top: 4px; padding: 2px 8px; font-size: 0.72rem; background: #25D366; color: #fff; border: 1px solid rgba(0,0,0,0.2); border-radius: 4px; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 4px;"
+          title="Enviar Termo e Anamnese no WhatsApp do responsável">
+          📲 Enviar Termos
+        </button>
+      ` : '';
+
+      return `
+        <tr onclick="abrirModalEdicao('${s.id}')" style="cursor: pointer; background-color: ${bgColor}; ${estiloTexto}" title="Clique para editar dados do aluno">
+          <td style="${estiloTexto}">
+            <span style="display: inline-block; width: 10px; height: 10px; background-color: ${ledColor}; border-radius: 50%; box-shadow: ${ledShadow}; margin-right: 8px;" title="${ledTitle}"></span>
+            <strong style="${estiloTexto}">${escapeHtml(s.full_name || 'Sem nome')}</strong>
+            ${s.has_health_issue ? '<span title="Possui observação de saúde" style="margin-left:4px;">⚕️</span>' : ''}
+            ${s.photo_authorization === false ? '<span title="Não autoriza fotos nas redes sociais" style="margin-left:4px;">🚫📷</span>' : ''}
+            <br><small style="${precisaTextoPreto ? 'color: #333333 !important;' : ''}" class="muted">${s.sex || ''} ${s.role === 'admin' ? '• 🛡️ Prof' : ''}</small>
+            ${botaoWhatsAppMenor ? `<br>${botaoWhatsAppMenor}` : ''}
+          </td>
+          <td style="${estiloTexto}">${escapeHtml(s.city || '-')}</td>
+          <td style="${estiloTexto}">Dia ${s.due_day || 10}</td>
+          <td>
+            ${renderizarFaixaComListras(faixa)}
+            <small style="${precisaTextoPreto ? 'color: #000000 !important; font-weight: 700;' : ''}">(${s.degree || 0}º)</small>
+          </td>
+          <td style="${estiloTexto}">${idade}</td>
+          <td style="${estiloTexto}">${pesoStr}</td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  renderTable(data);
+
+  const searchInput = document.getElementById('studentSearch');
+  if (searchInput) {
+    searchInput.oninput = (e) => {
+      const termo = e.target.value.toLowerCase();
+      const filtrados = data.filter(s => (s.full_name && s.full_name.toLowerCase().includes(termo)));
+      renderTable(filtrados);
+    };
+  }
+}
+
+// ==========================================
+// FINANCEIRO — ALUNOS ATIVOS, ATRASO, ISENÇÕES E AVISOS
+// ==========================================
+let dadosFinanceiroCache = [];
+let filtroFinanceiroAtual = 'all';
+let alunoFinanceiroSelecionado = null;
+
+function obterMesReferenciaPadrao() {
+  const hoje = new Date();
+  const ano = hoje.getFullYear();
+  const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+  return `${ano}-${mes}`;
+}
+
+function calcularInfoFinanceiraAluno(aluno, registroMes) {
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const [anoStr, mesStr] = mesRef.split('-');
+  const ano = parseInt(anoStr, 10);
+  const mes = parseInt(mesStr, 10);
+  const dueDay = parseInt(aluno.due_day, 10) || 10;
+
+  const dueDateObj = new Date(ano, mes - 1, dueDay, 0, 0, 0, 0);
+  const hoje = new Date();
+  const hojeZero = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate(), 0, 0, 0, 0);
+
+  const dueDateFormatada = `${String(dueDay).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`;
+  const isentoGeral = aluno.is_fee_exempt === true;
+  const isentoMes = registroMes?.status === 'exempt';
+  const pagoMes = registroMes?.status === 'paid';
+  const alertasAtivos = aluno.late_fee_alerts_enabled !== false;
+
+  if (isentoGeral || isentoMes) {
+    return {
+      statusKey: 'exempt',
+      statusLabel: isentoGeral ? 'Isento (Geral)' : 'Isento (No mês)',
+      statusColor: '#bb8fce',
+      dueDay,
+      dueDateFormatada,
+      delayDays: 0,
+      delayText: 'Sem cobrança',
+      paidAt: registroMes?.paid_at || null,
+      lastRemindedAt: registroMes?.last_reminded_at || null,
+      isentoGeral,
+      isentoMes,
+      pagoMes,
+      alertasAtivos
+    };
+  }
+
+  if (pagoMes) {
+    return {
+      statusKey: 'paid',
+      statusLabel: 'Pago',
+      statusColor: '#2ecc71',
+      dueDay,
+      dueDateFormatada,
+      delayDays: 0,
+      delayText: 'Em dia',
+      paidAt: registroMes?.paid_at || null,
+      lastRemindedAt: registroMes?.last_reminded_at || null,
+      isentoGeral,
+      isentoMes,
+      pagoMes,
+      alertasAtivos
+    };
+  }
+
+  const diffMs = hojeZero.getTime() - dueDateObj.getTime();
+  const diffDias = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+
+  if (diffDias > 0) {
+    return {
+      statusKey: 'overdue',
+      statusLabel: 'Atrasado',
+      statusColor: '#ff6b6b',
+      dueDay,
+      dueDateFormatada,
+      delayDays: diffDias,
+      delayText: `${diffDias} ${diffDias === 1 ? 'dia' : 'dias'} de atraso`,
+      paidAt: null,
+      lastRemindedAt: registroMes?.last_reminded_at || null,
+      isentoGeral,
+      isentoMes,
+      pagoMes,
+      alertasAtivos
+    };
+  }
+
+  return {
+    statusKey: 'pending',
+    statusLabel: 'A vencer',
+    statusColor: '#d4af37',
+    dueDay,
+    dueDateFormatada,
+    delayDays: 0,
+    delayText: diffDias === 0 ? 'Vence hoje' : `Vence em ${Math.abs(diffDias)} ${Math.abs(diffDias) === 1 ? 'dia' : 'dias'}`,
+    paidAt: null,
+    lastRemindedAt: registroMes?.last_reminded_at || null,
+    isentoGeral,
+    isentoMes,
+    pagoMes,
+    alertasAtivos
+  };
+}
+
+async function carregarFinanceiro() {
+  const tbody = document.getElementById('financeStudentsTable');
+  const monthInput = document.getElementById('financeMonthInput');
+  if (!tbody) return;
+
+  if (monthInput && !monthInput.value) {
+    monthInput.value = obterMesReferenciaPadrao();
+  }
+  const mesRef = monthInput?.value || obterMesReferenciaPadrao();
+
+  tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 12px;">Carregando financeiro...</td></tr>';
+
+  const { data: alunosAtivos, error: errAlunos } = await client
+    .from('profiles')
+    .select('*')
+    .neq('is_active', false)
+    .order('full_name', { ascending: true });
+
+  if (errAlunos || !alunosAtivos) {
+    tbody.innerHTML = '<tr><td colspan="4" style="padding: 12px; color: #ff6b6b;">Erro ao carregar alunos ativos.</td></tr>';
+    return;
+  }
+
+  const { data: pagamentosMes, error: errPag } = await client
+    .from('monthly_payments')
+    .select('*')
+    .eq('reference_month', mesRef);
+
+  if (errPag) {
+    console.warn('Aviso ao carregar monthly_payments:', errPag.message);
+  }
+
+  const mapaPagamentos = new Map();
+  (pagamentosMes || []).forEach(p => {
+    mapaPagamentos.set(String(p.student_id), p);
+  });
+
+  dadosFinanceiroCache = alunosAtivos.map(aluno => {
+    const registro = mapaPagamentos.get(String(aluno.id)) || null;
+    const info = calcularInfoFinanceiraAluno(aluno, registro);
+    return { aluno, registro, info };
+  });
+
+  atualizarResumoFinanceiro(dadosFinanceiroCache);
+  renderizarTabelaFinanceiro();
+}
+
+function atualizarResumoFinanceiro(lista) {
+  const total = lista.length;
+  const pagos = lista.filter(i => i.info.statusKey === 'paid').length;
+  const atrasados = lista.filter(i => i.info.statusKey === 'overdue').length;
+  const aVencer = lista.filter(i => i.info.statusKey === 'pending').length;
+  const isentos = lista.filter(i => i.info.statusKey === 'exempt').length;
+
+  const setText = (id, txt) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = txt;
+  };
+
+  setText('financeActiveCount', `${total} ativos`);
+  setText('financeSummaryTotal', total);
+  setText('financeSummaryPaid', pagos);
+  setText('financeSummaryOverdue', atrasados);
+  setText('financeSummaryPending', aVencer);
+  setText('financeSummaryExempt', isentos);
+}
+
+function renderizarTabelaFinanceiro() {
+  const tbody = document.getElementById('financeStudentsTable');
+  if (!tbody) return;
+
+  const termo = (document.getElementById('financeSearchInput')?.value || '').trim().toLowerCase();
+
+  const filtrados = dadosFinanceiroCache.filter(item => {
+    const bateStatus = filtroFinanceiroAtual === 'all' || item.info.statusKey === filtroFinanceiroAtual;
+    const bateNome = !termo || (item.aluno.full_name || '').toLowerCase().includes(termo);
+    return bateStatus && bateNome;
+  });
+
+  if (filtrados.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 12px;">Nenhum aluno ativo encontrado para este filtro.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtrados.map(({ aluno, info }) => {
+    const idade = aluno.birth_date ? calcularIdade(aluno.birth_date) : null;
+    const ehMenor = idade !== '' && idade !== null && idade < 18;
+    const alertaTag = !info.alertasAtivos
+      ? '<span class="muted small" style="margin-left: 6px;" title="Alertas de atraso desativados">🔕</span>'
+      : '';
+    const menorTag = ehMenor && aluno.guardian_name
+      ? `<br><small class="muted">Resp.: ${escapeHtml(aluno.guardian_name)}</small>`
+      : '';
+
+    return `
+      <tr onclick="abrirModalFinanceiro('${aluno.id}')" style="cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06);" title="Clique para gerenciar mensalidade, isenção ou avisos">
+        <td style="padding: 10px 8px;">
+          <strong>${escapeHtml(aluno.full_name || 'Sem nome')}</strong>${alertaTag}
+          ${menorTag}
+        </td>
+        <td style="padding: 10px 8px;">Dia ${info.dueDay}</td>
+        <td style="padding: 10px 8px;">
+          <span style="color: ${info.statusColor}; font-weight: 700;">${escapeHtml(info.statusLabel)}</span>
+        </td>
+        <td style="padding: 10px 8px; color: ${info.delayDays > 0 ? '#ff6b6b' : 'inherit'};">
+          ${escapeHtml(info.delayText)}
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+window.abrirModalFinanceiro = async function(studentId) {
+  const item = dadosFinanceiroCache.find(d => String(d.aluno.id) === String(studentId));
+  if (!item) return;
+
+  alunoFinanceiroSelecionado = item;
+  const { aluno, registro, info } = item;
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+
+  const idade = aluno.birth_date ? calcularIdade(aluno.birth_date) : null;
+  const ehMenor = idade !== '' && idade !== null && idade < 18;
+  const telefoneCobranca = ehMenor ? (aluno.guardian_phone || aluno.phone || '') : (aluno.phone || '');
+  const nomeContato = ehMenor ? (aluno.guardian_name || 'Responsável') : (aluno.full_name || 'Aluno');
+
+  const setText = (id, txt) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = txt;
+  };
+
+  document.getElementById('finModalStudentId').value = aluno.id;
+  setText('finModalStudentName', aluno.full_name || 'Aluno');
+  setText('finModalSubInfo', `${normalizarFaixa(aluno.belt)} • ${ehMenor ? 'Menor de idade' : 'Maior de idade'}`);
+  setText('finModalRefMonth', mesRef);
+  setText('finModalDueDate', `Dia ${info.dueDay} (${info.dueDateFormatada})`);
+  setText('finModalStatus', info.statusLabel);
+  setText('finModalDelayInfo', info.delayText);
+  setText('finModalPaidAt', info.paidAt ? new Date(info.paidAt).toLocaleString('pt-BR') : '-');
+  setText('finModalLastReminded', info.lastRemindedAt ? new Date(info.lastRemindedAt).toLocaleString('pt-BR') : 'Nenhum aviso registrado');
+  setText('finModalContactInfo', telefoneCobranca ? `${nomeContato} (${telefoneCobranca})` : `${nomeContato} (Sem telefone cadastrado)`);
+
+  const exemptGenEl = document.getElementById('finExemptGeneralCheckbox');
+  const alertsEl = document.getElementById('finAlertsEnabledCheckbox');
+  if (exemptGenEl) exemptGenEl.checked = aluno.is_fee_exempt === true;
+  if (alertsEl) alertsEl.checked = aluno.late_fee_alerts_enabled !== false;
+
+  const unmarkBtn = document.getElementById('finUnmarkPaidBtn');
+  if (unmarkBtn) {
+    if (registro) unmarkBtn.classList.remove('hidden');
+    else unmarkBtn.classList.add('hidden');
+  }
+
+  const noticeWrap = document.getElementById('finNoticeActionsWrap');
+  if (noticeWrap) {
+    if (!info.alertasAtivos || info.isentoGeral || info.isentoMes) {
+      noticeWrap.classList.add('hidden');
+    } else {
+      noticeWrap.classList.remove('hidden');
+    }
+  }
+
+  const historyEl = document.getElementById('finModalHistory');
+  if (historyEl) {
+    historyEl.textContent = 'Carregando histórico...';
+    const { data: hist } = await client
+      .from('monthly_payments')
+      .select('*')
+      .eq('student_id', aluno.id)
+      .order('reference_month', { ascending: false })
+      .limit(6);
+
+    if (!hist || hist.length === 0) {
+      historyEl.innerHTML = '<span class="muted small">Nenhum registro financeiro anterior neste mês/histórico.</span>';
+    } else {
+      historyEl.innerHTML = hist.map(h => {
+        const rotulo = h.status === 'paid'
+          ? `Pago (${h.paid_at ? new Date(h.paid_at).toLocaleDateString('pt-BR') : 'confirmado'})`
+          : h.status === 'exempt'
+            ? 'Isento no mês'
+            : h.status;
+        return `<div style="padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06);"><strong>${escapeHtml(h.reference_month)}</strong>: ${escapeHtml(rotulo)}</div>`;
+      }).join('');
+    }
+  }
+
+  const modal = document.getElementById('financeDetailModal');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.style.display = 'flex';
+  }
+};
+
+function fecharModalFinanceiro() {
+  const modal = document.getElementById('financeDetailModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.style.display = 'none';
+  alunoFinanceiroSelecionado = null;
+}
+
+async function salvarStatusMesFinanceiro(novoStatus) {
+  if (!alunoFinanceiroSelecionado) return;
+  const studentId = alunoFinanceiroSelecionado.aluno.id;
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const dueDay = parseInt(alunoFinanceiroSelecionado.aluno.due_day, 10) || 10;
+  const [anoStr, mesStr] = mesRef.split('-');
+  const dueDateIso = `${anoStr}-${mesStr}-${String(dueDay).padStart(2, '0')}`;
+
+  const payload = {
+    student_id: studentId,
+    reference_month: mesRef,
+    due_date: dueDateIso,
+    status: novoStatus,
+    paid_at: novoStatus === 'paid' ? new Date().toISOString() : null
+  };
+
+  const { error } = await client
+    .from('monthly_payments')
+    .upsert(payload, { onConflict: 'student_id,reference_month' });
+
+  if (error) {
+    mostrarMensagem('finModalMessage', 'Erro ao atualizar mês: ' + error.message, 'error');
+    return;
+  }
+
+  mostrarMensagem('finModalMessage', 'Situação do mês atualizada!', 'success');
+  await carregarFinanceiro();
+  await window.abrirModalFinanceiro(studentId);
+}
+
+document.getElementById('closeFinanceModalBtn')?.addEventListener('click', fecharModalFinanceiro);
+document.getElementById('financeDetailModal')?.addEventListener('click', (e) => {
+  if (e.target.id === 'financeDetailModal') fecharModalFinanceiro();
+});
+
+document.getElementById('finMarkPaidBtn')?.addEventListener('click', () => salvarStatusMesFinanceiro('paid'));
+document.getElementById('finToggleExemptMonthBtn')?.addEventListener('click', () => salvarStatusMesFinanceiro('exempt'));
+
+document.getElementById('finUnmarkPaidBtn')?.addEventListener('click', async () => {
+  if (!alunoFinanceiroSelecionado) return;
+  const studentId = alunoFinanceiroSelecionado.aluno.id;
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+
+  const { error } = await client
+    .from('monthly_payments')
+    .delete()
+    .eq('student_id', studentId)
+    .eq('reference_month', mesRef);
+
+  if (error) {
+    mostrarMensagem('finModalMessage', 'Erro ao desfazer: ' + error.message, 'error');
+    return;
+  }
+
+  mostrarMensagem('finModalMessage', 'Status do mês redefinido.', 'success');
+  await carregarFinanceiro();
+  await window.abrirModalFinanceiro(studentId);
+});
+
+document.getElementById('finExemptGeneralCheckbox')?.addEventListener('change', async (e) => {
+  if (!alunoFinanceiroSelecionado) return;
+  const studentId = alunoFinanceiroSelecionado.aluno.id;
+  const isExempt = e.target.checked;
+
+  const { error } = await client
+    .from('profiles')
+    .update({ is_fee_exempt: isExempt, updated_at: new Date() })
+    .eq('id', studentId);
+
+  if (error) {
+    mostrarMensagem('finModalMessage', 'Erro ao salvar isenção geral: ' + error.message, 'error');
+    return;
+  }
+
+  mostrarMensagem('finModalMessage', isExempt ? 'Aluno marcado como isento geral.' : 'Isenção geral removida.', 'success');
+  await carregarFinanceiro();
+  await window.abrirModalFinanceiro(studentId);
+});
+
+document.getElementById('finAlertsEnabledCheckbox')?.addEventListener('change', async (e) => {
+  if (!alunoFinanceiroSelecionado) return;
+  const studentId = alunoFinanceiroSelecionado.aluno.id;
+  const alertsEnabled = e.target.checked;
+
+  const { error } = await client
+    .from('profiles')
+    .update({ late_fee_alerts_enabled: alertsEnabled, updated_at: new Date() })
+    .eq('id', studentId);
+
+  if (error) {
+    mostrarMensagem('finModalMessage', 'Erro ao atualizar alertas: ' + error.message, 'error');
+    return;
+  }
+
+  mostrarMensagem('finModalMessage', alertsEnabled ? 'Alertas de atraso ativados.' : 'Alertas de atraso desativados para este aluno.', 'success');
+  await carregarFinanceiro();
+  await window.abrirModalFinanceiro(studentId);
+});
+
+document.getElementById('finSendWhatsappBtn')?.addEventListener('click', async () => {
+  if (!alunoFinanceiroSelecionado) return;
+  const { aluno, info } = alunoFinanceiroSelecionado;
+
+  if (!info.alertasAtivos) {
+    mostrarMensagem('finModalMessage', 'Os alertas de mensalidade atrasada estão desativados para este aluno.', 'error');
+    return;
+  }
+
+  const idade = aluno.birth_date ? calcularIdade(aluno.birth_date) : null;
+  const ehMenor = idade !== '' && idade !== null && idade < 18;
+  const telefoneRaw = ehMenor ? (aluno.guardian_phone || aluno.phone || '') : (aluno.phone || '');
+  const foneLimpo = telefoneRaw.replace(/\D/g, '');
+
+  if (!foneLimpo) {
+    mostrarMensagem('finModalMessage', 'Nenhum telefone válido encontrado para envio no WhatsApp.', 'error');
+    return;
+  }
+
+  const numeroFinal = foneLimpo.startsWith('55') ? foneLimpo : '55' + foneLimpo;
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const nomeDestinatario = ehMenor ? (aluno.guardian_name || 'Responsável') : (aluno.full_name || 'Aluno');
+  const trechoAtraso = info.delayDays > 0 ? ` (${info.delayText})` : '';
+
+  const mensagem = `Olá ${nomeDestinatario}, tudo bem? Aqui é da equipe *Fagner Tateisi Jiu-Jitsu*. ` +
+    `Passando para lembrar sobre a mensalidade referente a *${mesRef}* do(a) atleta *${aluno.full_name}*, ` +
+    `com vencimento em *${info.dueDateFormatada}*${trechoAtraso}. ` +
+    `Em caso de dúvidas ou já tendo efetuado o pagamento, nos avise por aqui. Oss! 🥋`;
+
+  const studentId = aluno.id;
+  const dueDay = parseInt(aluno.due_day, 10) || 10;
+  const [anoStr, mesStr] = mesRef.split('-');
+  const dueDateIso = `${anoStr}-${mesStr}-${String(dueDay).padStart(2, '0')}`;
+  const agoraIso = new Date().toISOString();
+
+  await client
+    .from('monthly_payments')
+    .upsert({
+      student_id: studentId,
+      reference_month: mesRef,
+      due_date: dueDateIso,
+      status: alunoFinanceiroSelecionado.registro?.status || 'pending',
+      paid_at: alunoFinanceiroSelecionado.registro?.paid_at || null,
+      last_reminded_at: agoraIso
+    }, { onConflict: 'student_id,reference_month' });
+
+  window.open(`https://wa.me/${numeroFinal}?text=${encodeURIComponent(mensagem)}`, '_blank');
+  await carregarFinanceiro();
+  await window.abrirModalFinanceiro(studentId);
+});
+
+document.getElementById('finSendAppNoticeBtn')?.addEventListener('click', async () => {
+  if (!alunoFinanceiroSelecionado) return;
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) return;
+
+  const { aluno, info } = alunoFinanceiroSelecionado;
+  if (!info.alertasAtivos) {
+    mostrarMensagem('finModalMessage', 'Os alertas de mensalidade atrasada estão desativados para este aluno.', 'error');
+    return;
+  }
+
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const titulo = `Aviso de Mensalidade — ${mesRef}`;
+  const corpo = `Olá ${aluno.full_name || 'Atleta'}, consta pendência referente ao mês ${mesRef}, com vencimento em ${info.dueDateFormatada} (${info.delayText}). Em caso de dúvida ou pagamento já realizado, fale com a equipe.`;
+
+  const { error } = await client
+    .from('payment_notices')
+    .insert([{
+      student_id: aluno.id,
+      reference_month: mesRef,
+      title: titulo,
+      message: corpo,
+      is_read: false,
+      created_by: session.user.id
+    }]);
+
+  if (error) {
+    mostrarMensagem('finModalMessage', 'Erro ao enviar aviso privado: ' + error.message, 'error');
+    return;
+  }
+
+  const dueDay = parseInt(aluno.due_day, 10) || 10;
+  const [anoStr, mesStr] = mesRef.split('-');
+  const dueDateIso = `${anoStr}-${mesStr}-${String(dueDay).padStart(2, '0')}`;
+
+  await client
+    .from('monthly_payments')
+    .upsert({
+      student_id: aluno.id,
+      reference_month: mesRef,
+      due_date: dueDateIso,
+      status: alunoFinanceiroSelecionado.registro?.status || 'pending',
+      paid_at: alunoFinanceiroSelecionado.registro?.paid_at || null,
+      last_reminded_at: new Date().toISOString()
+    }, { onConflict: 'student_id,reference_month' });
+
+  mostrarMensagem('finModalMessage', 'Aviso enviado exclusivamente para este aluno!', 'success');
+  await carregarFinanceiro();
+  await window.abrirModalFinanceiro(aluno.id);
+});
+
+document.getElementById('financeMonthInput')?.addEventListener('change', carregarFinanceiro);
+document.getElementById('financeSearchInput')?.addEventListener('input', renderizarTabelaFinanceiro);
+
+document.querySelectorAll('.finance-filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.finance-filter-btn').forEach(b => {
+      b.classList.remove('primary');
+      b.classList.add('ghost');
+    });
+    btn.classList.remove('ghost');
+    btn.classList.add('primary');
+    filtroFinanceiroAtual = btn.dataset.filter || 'all';
+    renderizarTabelaFinanceiro();
+  });
+});
+
+window.abrirModalEdicao = async function(userId) {
+  const { data, error } = await client.from('profiles').select('*').eq('id', userId).single();
+  if (error || !data) {
+    alert('Erro ao carregar dados do aluno.');
+    return;
+  }
+
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val !== null && val !== undefined ? val : '';
+  };
+
+  const pesoFormatado = (data.weight !== null && data.weight !== undefined && data.weight !== '')
+    ? Number(data.weight).toFixed(1)
+    : '';
+
+  setVal('editUserId', data.id);
+  setVal('editName', data.full_name);
+  setVal('editEmail', data.email);
+  setVal('editPhone', data.phone);
+  setVal('editCity', data.city);
+  setVal('editBirth', data.birth_date);
+  setVal('editSex', data.sex);
+  setVal('editBelt', normalizarFaixa(data.belt));
+  setVal('editDegree', data.degree || 0);
+  setVal('editWeight', pesoFormatado);
+  setVal('editCategory', data.weight_category);
+  setVal('editRole', data.role || 'student');
+  setVal('editIsActive', data.is_active !== false ? 'true' : 'false');
+  setVal('editDueDay', data.due_day || 10);
+  setVal('editGuardianName', data.guardian_name);
+  setVal('editGuardianPhone', data.guardian_phone);
+
+  if (typeof verificarMenorIdade === 'function') {
+    verificarMenorIdade(data.birth_date, [
+      document.getElementById('editGuardianNameWrap'),
+      document.getElementById('editGuardianPhoneWrap')
+    ]);
+  }
+
+  const editAvatarImg = document.getElementById('editAvatarPreview');
+  const editAvatarFallback = document.getElementById('editAvatarFallback');
+  const editAvatarStatus = document.getElementById('editAvatarStatus');
+  const iniciaisAluno = (data.full_name || 'FT').substring(0, 2).toUpperCase();
+
+  if (editAvatarImg && editAvatarFallback) {
+    if (data.avatar_url) {
+      editAvatarImg.src = data.avatar_url;
+      editAvatarImg.classList.remove('hidden');
+      editAvatarFallback.classList.add('hidden');
+      if (editAvatarStatus) editAvatarStatus.textContent = 'Foto de perfil cadastrada';
+    } else {
+      editAvatarImg.src = '';
+      editAvatarImg.classList.add('hidden');
+      editAvatarFallback.textContent = iniciaisAluno;
+      editAvatarFallback.classList.remove('hidden');
+      if (editAvatarStatus) editAvatarStatus.textContent = 'Sem foto cadastrada';
+    }
+  }
+
+  const minorDocsWrap = document.getElementById('editMinorDocsWrap');
+  const minorDocsContent = document.getElementById('editMinorDocsContent');
+  const idadeAluno = data.birth_date ? calcularIdade(data.birth_date) : null;
+  const ehMenor = idadeAluno !== '' && idadeAluno !== null && idadeAluno < 18;
+
+  if (minorDocsWrap && minorDocsContent) {
+    if (ehMenor) {
+      minorDocsWrap.classList.remove('hidden');
+
+      if (data.termo_assinado_url) {
+        minorDocsContent.innerHTML = `
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px;">
+            <a href="${escapeHtml(data.termo_assinado_url)}" target="_blank" rel="noopener noreferrer" download style="background: #d4af37; color: #000; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 0.82rem;">
+              ⬇️ Baixar termo enviado
+            </a>
+            <a href="${escapeHtml(data.termo_assinado_url)}" target="_blank" rel="noopener noreferrer" style="color: #d4af37; font-size: 0.82rem; text-decoration: underline;">
+              Abrir em nova aba
+            </a>
+          </div>
+        `;
+      } else {
+        minorDocsContent.innerHTML = `<span style="color: #fca5a5;">⚠️ Nenhum termo enviado pelo aluno até o momento.</span>`;
+      }
+    } else {
+      minorDocsWrap.classList.add('hidden');
+      minorDocsContent.innerHTML = '';
+    }
+  }
+
+  const hasHealth = data.has_health_issue ? 'true' : 'false';
+  setVal('editHealthIssue', hasHealth);
+  setVal('editHealthDetails', data.health_issue_details);
+
+  if (typeof verificarSaude === 'function') {
+    verificarSaude(hasHealth, document.getElementById('editHealthDetailsWrap'));
+  }
+
+  setVal('editPhotoAuth', data.photo_authorization === false ? 'false' : 'true');
+
+  const msgEl = document.getElementById('editModalMessage');
+  if (msgEl) msgEl.textContent = '';
+
+  const adminModal = document.getElementById('adminEditModal');
+  if (adminModal) {
+    adminModal.classList.remove('hidden');
+  }
+};
+
+const adminEditForm = document.getElementById('adminEditForm');
+if (adminEditForm) {
+  adminEditForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const userId = document.getElementById('editUserId')?.value;
+    const has_health_issue = document.getElementById('editHealthIssue')?.value === 'true';
+
+    const updates = {
+      full_name: document.getElementById('editName')?.value || '',
+      phone: document.getElementById('editPhone')?.value || null,
+      city: document.getElementById('editCity')?.value || null,
+      birth_date: document.getElementById('editBirth')?.value || null,
+      sex: document.getElementById('editSex')?.value || null,
+      guardian_name: document.getElementById('editGuardianName')?.value || null,
+      guardian_phone: document.getElementById('editGuardianPhone')?.value || null,
+      belt: normalizarFaixa(document.getElementById('editBelt')?.value || 'Branca'),
+      degree: parseInt(document.getElementById('editDegree')?.value) || 0,
+      weight: parseFloat(document.getElementById('editWeight')?.value) || null,
+      weight_category: document.getElementById('editCategory')?.value || null,
+      has_health_issue,
+      due_day: parseInt(document.getElementById('editDueDay')?.value) || 10,
+      health_issue_details: has_health_issue ? (document.getElementById('editHealthDetails')?.value || null) : null,
+      photo_authorization: document.getElementById('editPhotoAuth') ? document.getElementById('editPhotoAuth').value === 'true' : true,
+      is_active: document.getElementById('editIsActive')?.value === 'true',
+      updated_at: new Date()
+    };
+
+    const { error } = await client.from('profiles').update(updates).eq('id', userId);
+
+    if (error) {
+      console.error("Detalhes do erro do Supabase:", error);
+      mostrarMensagem('editModalMessage', error.message, 'error');
+    } else {
+      mostrarMensagem('editModalMessage', 'Dados do aluno atualizados com sucesso!', 'success');
+
+      const idadeEdit = updates.birth_date ? calcularIdade(updates.birth_date) : null;
+      const foneResp = updates.guardian_phone || updates.phone;
+      if (idadeEdit !== null && idadeEdit < 18 && foneResp && typeof window.enviarTermosWhatsApp === 'function') {
+        if (confirm('Deseja enviar os links do Termo e da Anamnese para o WhatsApp do responsável agora?')) {
+          window.enviarTermosWhatsApp(updates.full_name, updates.guardian_name, foneResp);
+        }
+      }
+
+      setTimeout(() => {
+        document.getElementById('adminEditModal')?.classList.add('hidden');
+        if (typeof carregarAlunos === 'function') carregarAlunos();
+      }, 1200);
+    }
+  });
+}
+
+// ==========================================
+// ALTERAR SENHA E EXCLUIR CADASTRO (PERFIL)
+// ==========================================
+const changePasswordFormEl = document.getElementById('changePasswordForm');
+if (changePasswordFormEl) {
+  changePasswordFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) {
+      mostrarMensagem('changePasswordMessage', 'Sessão expirada. Faça login novamente.', 'error');
+      return;
+    }
+
+    const newPassword = document.getElementById('newPasswordInput')?.value || '';
+    const confirmPassword = document.getElementById('confirmPasswordInput')?.value || '';
+
+    if (newPassword.length < 6) {
+      mostrarMensagem('changePasswordMessage', 'A nova senha deve ter pelo menos 6 caracteres.', 'error');
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      mostrarMensagem('changePasswordMessage', 'As senhas não conferem.', 'error');
+      return;
+    }
+
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    if (btnSubmit) {
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = 'Atualizando...';
+    }
+
+    const { error } = await client.auth.updateUser({ password: newPassword });
+
+    if (btnSubmit) {
+      btnSubmit.disabled = false;
+      btnSubmit.textContent = 'Atualizar senha';
+    }
+
+    if (error) {
+      mostrarMensagem('changePasswordMessage', 'Erro ao alterar senha: ' + error.message, 'error');
+    } else {
+      mostrarMensagem('changePasswordMessage', 'Senha alterada com sucesso!', 'success');
+      changePasswordFormEl.reset();
+    }
+  });
+}
+
+const deleteAccountBtnEl = document.getElementById('deleteAccountBtn');
+if (deleteAccountBtnEl) {
+  deleteAccountBtnEl.addEventListener('click', async () => {
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) {
+      mostrarMensagem('deleteAccountMessage', 'Sessão expirada. Faça login novamente.', 'error');
+      return;
+    }
+
+    const confirmacao1 = confirm('Tem certeza de que deseja excluir seu cadastro? Seu perfil será desativado e você será desconectado.');
+    if (!confirmacao1) return;
+
+    const confirmacao2 = prompt('Para confirmar a exclusão, digite EXCLUIR:');
+    if (confirmacao2 !== 'EXCLUIR') {
+      mostrarMensagem('deleteAccountMessage', 'Exclusão cancelada. Digite EXCLUIR exatamente para confirmar.', 'error');
+      return;
+    }
+
+    deleteAccountBtnEl.disabled = true;
+    deleteAccountBtnEl.textContent = 'Excluindo...';
+
+    const { error: updateError } = await client
+      .from('profiles')
+      .update({
+        is_active: false,
+        updated_at: new Date()
+      })
+      .eq('id', session.user.id);
+
+    if (updateError) {
+      deleteAccountBtnEl.disabled = false;
+      deleteAccountBtnEl.textContent = '🗑️ Excluir meu cadastro';
+      mostrarMensagem('deleteAccountMessage', 'Erro ao excluir cadastro: ' + updateError.message, 'error');
+      return;
+    }
+
+    await client.auth.signOut();
+    alert('Seu cadastro foi desativado e você foi desconectado.');
+    window.location.reload();
+  });
+}
+
+// ==========================================
+// EXCLUIR CADASTRO DE ALUNO PELO ADMIN
+// ==========================================
+const adminDeleteStudentBtn = document.getElementById('adminDeleteStudentBtn');
+if (adminDeleteStudentBtn) {
+  adminDeleteStudentBtn.addEventListener('click', async () => {
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) {
+      mostrarMensagem('adminDeleteStudentMessage', 'Sessão expirada. Faça login novamente.', 'error');
+      return;
+    }
+
+    const userId = document.getElementById('editUserId')?.value;
+    const nomeAluno = document.getElementById('editName')?.value || 'este aluno';
+
+    if (!userId) {
+      mostrarMensagem('adminDeleteStudentMessage', 'ID do aluno não encontrado.', 'error');
+      return;
+    }
+
+    if (userId === session.user.id) {
+      mostrarMensagem('adminDeleteStudentMessage', 'Para excluir sua própria conta, utilize a opção em Meu Perfil.', 'error');
+      return;
+    }
+
+    const confirmacao1 = confirm(`Tem certeza de que deseja excluir o cadastro de "${nomeAluno}"? Esta ação removerá o perfil do aluno.`);
+    if (!confirmacao1) return;
+
+    const confirmacao2 = prompt(`Para confirmar a exclusão de ${nomeAluno}, digite EXCLUIR:`);
+    if (confirmacao2 !== 'EXCLUIR') {
+      mostrarMensagem('adminDeleteStudentMessage', 'Exclusão cancelada. Digite EXCLUIR exatamente para confirmar.', 'error');
+      return;
+    }
+
+    adminDeleteStudentBtn.disabled = true;
+    adminDeleteStudentBtn.textContent = 'Excluindo...';
+
+    await client.from('poll_votes').delete().eq('user_id', userId);
+
+    const { data: deletedRows, error: deleteError } = await client
+      .from('profiles')
+      .delete()
+      .eq('id', userId)
+      .select();
+
+    adminDeleteStudentBtn.disabled = false;
+    adminDeleteStudentBtn.textContent = '🗑️ Excluir cadastro';
+
+    if (deleteError) {
+      console.error('Erro ao excluir cadastro do aluno:', deleteError);
+      mostrarMensagem('adminDeleteStudentMessage', 'Erro ao excluir cadastro: ' + deleteError.message, 'error');
+      return;
+    }
+
+    if (!deletedRows || deletedRows.length === 0) {
+      mostrarMensagem('adminDeleteStudentMessage', 'Nenhum registro excluído. Verifique as políticas (RLS) de DELETE na tabela profiles no Supabase.', 'error');
+      return;
+    }
+
+    mostrarMensagem('adminDeleteStudentMessage', 'Cadastro excluído com sucesso!', 'success');
+
+    setTimeout(() => {
+      document.getElementById('adminEditModal')?.classList.add('hidden');
+      if (typeof carregarAlunos === 'function') carregarAlunos();
+    }, 900);
+  });
+}
+
+// ==========================================
+// GERADOR E GERENCIAMENTO DE CÓDIGOS DE CONVITE
+// ==========================================
+function gerarCodigoAleatorio() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = 'FT-';
+  for (let i = 0; i < 6; i++) {
+    code += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return code;
+}
+
+async function carregarCodigosConvite() {
+  const listEl = document.getElementById('inviteCodesList');
+  if (!listEl) return;
+
+  const { data, error } = await client
+    .from('invite_codes')
+    .select('*')
+    .order('created_at', { ascending: false })
+    .limit(20);
+
+  if (error || !data) {
+    listEl.innerHTML = '<span class="muted small">Não foi possível carregar os códigos.</span>';
+    return;
+  }
+
+  if (data.length === 0) {
+    listEl.innerHTML = '<span class="muted small">Nenhum código gerado ainda.</span>';
+    return;
+  }
+
+  listEl.innerHTML = data.map(item => {
+    const statusBadge = item.is_active
+      ? '<span style="color: #2ecc71; font-weight: 700;">● Ativo</span>'
+      : '<span style="color: #e74c3c; font-weight: 700;">● Usado/Inativo</span>';
+    const tipoUso = item.single_use ? 'Uso único' : `Múltiplos (${item.used_count || 0} usos)`;
+    const obs = item.label ? ` • ${escapeHtml(item.label)}` : '';
+
+    return `
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); padding: 8px 12px; border-radius: 8px;">
+        <div>
+          <strong style="color: #d4af37; letter-spacing: 1px; font-size: 0.95rem;">${escapeHtml(item.code)}</strong>
+          <span class="muted small" style="margin-left: 8px;">${tipoUso}${obs}</span>
+          <div style="font-size: 0.78rem; margin-top: 2px;">${statusBadge}</div>
+        </div>
+        <div style="display: flex; gap: 6px;">
+          <button type="button" onclick="copiarCodigoConvite('${escapeHtml(item.code)}')" style="background: rgba(255,255,255,0.12); color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">📋 Copiar</button>
+          ${item.is_active ? `<button type="button" onclick="desativarCodigoConvite('${item.id}')" style="background: #e74c3c; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">Desativar</button>` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+window.copiarCodigoConvite = function(code) {
+  navigator.clipboard?.writeText(code);
+  mostrarMensagem('inviteCodeMessage', `Código ${code} copiado!`, 'success');
+};
+
+window.desativarCodigoConvite = async function(id) {
+  if (!confirm('Deseja desativar este código de convite?')) return;
+  const { error } = await client.from('invite_codes').update({ is_active: false }).eq('id', id);
+  if (error) {
+    mostrarMensagem('inviteCodeMessage', 'Erro ao desativar: ' + error.message, 'error');
+    return;
+  }
+  carregarCodigosConvite();
+};
+
+const generateInviteCodeBtn = document.getElementById('generateInviteCodeBtn');
+if (generateInviteCodeBtn) {
+  generateInviteCodeBtn.addEventListener('click', async () => {
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) return;
+
+    const code = gerarCodigoAleatorio();
+    const label = document.getElementById('inviteCodeLabel')?.value.trim() || null;
+    const single_use = document.getElementById('inviteCodeSingleUse')?.value !== 'false';
+
+    generateInviteCodeBtn.disabled = true;
+    const { error } = await client.from('invite_codes').insert([{
+      code,
+      label,
+      single_use,
+      created_by: session.user.id
+    }]);
+    generateInviteCodeBtn.disabled = false;
+
+    if (error) {
+      mostrarMensagem('inviteCodeMessage', 'Erro ao gerar código: ' + error.message, 'error');
+      return;
+    }
+
+    if (document.getElementById('inviteCodeLabel')) {
+      document.getElementById('inviteCodeLabel').value = '';
+    }
+    navigator.clipboard?.writeText(code);
+    mostrarMensagem('inviteCodeMessage', `Código ${code} gerado e copiado para a área de transferência!`, 'success');
+    carregarCodigosConvite();
+  });
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return String(str).replace(/[&<>'"]/g,
+    tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
+  );
+}
+
+['cancelEditModal', 'closeEditModal'].forEach(id => {
+  const btn = document.getElementById(id);
+  if (btn) {
+    btn.addEventListener('click', () => {
+      const adminModal = document.getElementById('adminEditModal');
+      if (adminModal) {
+        adminModal.classList.add('hidden');
+      }
+    });
+  }
+});
+
+verificarSessao();

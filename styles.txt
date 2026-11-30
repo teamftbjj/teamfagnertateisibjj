@@ -1,0 +1,546 @@
+@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+--bg: #0b0b0c;
+--panel: #151517;
+--panel2: #1d1d20;
+--line: #2d2d31;
+--text: #f4f4f5;
+--muted: #a1a1aa;
+--red: #d9272e;
+--red2: #a9141c;
+--green: #39c77a;
+}
+
+{
+box-sizing: border-box;
+}
+
+body {
+margin: 0;
+background: radial-gradient(ellipse at 15% 0%, #281012 0, transparent 34%), var(--bg);
+color: var(--text);
+font-family: Inter, Arial, sans-serif;
+min-height: 100vh;
+}
+
+.app-shell {
+max-width: 1120px;
+margin: auto;
+padding: 0 24px;
+}
+
+.topbar {
+height: 88px;
+display: flex;
+align-items: center;
+gap: 14px;
+border-bottom: 1px solid var(--line);
+}
+
+/* Aplicação do Logo Oficial Fagner Tateisi BJJ */
+.brand-mark {
+width: 56px;
+height: 56px;
+border-radius: 50%;
+background: url('./fagnertateise_logo.jpeg') center/cover no-repeat;
+background-color: #ffffff;
+border: 2px solid var(--red);
+box-shadow: 0 4px 14px rgba(217, 39, 46, 0.35);
+font-size: 0;
+color: transparent;
+padding: 0;
+transform: none;
+flex-shrink: 0;
+}
+
+.brand-mark span {
+display: none;
+}
+
+.brand-copy {
+display: flex;
+flex-direction: column;
+letter-spacing: 2px;
+font-size: 13px;
+font-weight: 700;
+}
+
+.brand-copy small {
+color: var(--muted);
+font-size: 10px;
+margin-top: 3px;
+}
+
+.topbar .ghost {
+margin-left: auto;
+}
+
+.auth-layout {
+min-height: calc(100vh - 140px);
+display: grid;
+grid-template-columns: 1.1fr .9fr;
+gap: 7%;
+align-items: center;
+padding: 55px 0;
+}
+
+/* Brasão decorativo antes do título na tela de Login */
+.hero::before {
+content: "";
+display: block;
+width: 120px;
+height: 120px;
+border-radius: 50%;
+background: url('./fagnertateise_logo.jpeg') center/cover no-repeat;
+background-color: #ffffff;
+border: 3px solid var(--red);
+box-shadow: 0 10px 30px rgba(217, 39, 46, 0.3);
+margin-bottom: 22px;
+}
+
+.hero h1, .welcome-row h1 {
+font-family: 'Barlow Condensed';
+font-size: clamp(48px, 7vw, 78px);
+line-height: .95;
+margin: 18px 0;
+}
+
+.hero h1 em {
+color: var(--red);
+font-style: normal;
+}
+
+.hero p {
+max-width: 470px;
+color: #b7b7bd;
+line-height: 1.8;
+}
+
+.eyebrow {
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 2px;
+color: #ef6268;
+}
+
+.hero-line {
+width: 90px;
+height: 4px;
+background: var(--red);
+margin-top: 30px;
+}
+
+.panel {
+background: linear-gradient(145deg, #19191c, #111113);
+border: 1px solid var(--line);
+border-radius: 16px;
+padding: 25px;
+box-shadow: 0 18px 55px #0005;
+}
+
+.auth-panel {
+max-width: 440px;
+width: 100%;
+justify-self: end;
+}
+
+.tabs, .nav-tabs {
+display: flex;
+gap: 7px;
+border-bottom: 1px solid var(--line);
+padding-bottom: 12px;
+margin-bottom: 22px;
+}
+
+.tab, .nav-tab {
+border: 0;
+background: transparent;
+color: var(--muted);
+padding: 10px 14px;
+border-radius: 8px;
+cursor: pointer;
+font-weight: 600;
+transition: 0.2s;
+}
+
+.tab:hover, .nav-tab:hover {
+color: #fff;
+}
+
+.tab.active, .nav-tab.active {
+background: #3a171a;
+color: #fff;
+border: 1px solid rgba(217, 39, 46, 0.4);
+}
+
+.auth-form h2, h2 {
+font-family: 'Barlow Condensed';
+font-size: 30px;
+margin: 0 0 20px;
+letter-spacing: .3px;
+}
+
+label {
+display: flex;
+flex-direction: column;
+gap: 8px;
+color: #d4d4d8;
+font-size: 12px;
+font-weight: 600;
+margin-bottom: 15px;
+}
+
+input, select, textarea {
+width: 100%;
+background: #0e0e10;
+border: 1px solid #38383d;
+border-radius: 8px;
+color: #f4f4f5;
+padding: 13px 12px;
+font: 14px Inter;
+outline: none;
+}
+
+input:focus, select:focus, textarea:focus {
+border-color: var(--red);
+box-shadow: 0 0 0 2px #d9272e22;
+}
+
+input:disabled {
+color: #777;
+}
+
+.primary {
+border: 0;
+background: linear-gradient(110deg, var(--red), var(--red2));
+color: white;
+font-weight: 700;
+border-radius: 8px;
+padding: 14px 18px;
+width: 100%;
+cursor: pointer;
+margin-top: 5px;
+transition: 0.2s;
+}
+
+.primary:hover {
+filter: brightness(1.12);
+}
+
+.ghost {
+background: transparent;
+border: 1px solid var(--line);
+color: white;
+border-radius: 8px;
+padding: 9px 15px;
+cursor: pointer;
+transition: 0.2s;
+}
+
+.ghost:hover {
+border-color: var(--red);
+color: #fff;
+}
+
+.muted {
+color: var(--muted);
+}
+
+.small {
+font-size: 12px;
+line-height: 1.6;
+}
+
+.message {
+min-height: 20px;
+color: #fca5a5;
+font-size: 12px;
+margin-top: 12px;
+}
+
+.message.success {
+color: #72e0a2;
+}
+
+.hidden {
+display: none !important;
+}
+
+.welcome-row {
+display: flex;
+justify-content: space-between;
+align-items: center;
+padding: 38px 0 25px;
+}
+
+.welcome-row h1 {
+font-size: 54px;
+margin: 8px 0;
+}
+
+.welcome-row p {
+margin: 0;
+}
+
+.avatar {
+width: 58px;
+height: 58px;
+border-radius: 50%;
+background: #3a171a;
+border: 2px solid var(--red);
+display: grid;
+place-items: center;
+font-family: 'Barlow Condensed';
+font-size: 21px;
+font-weight: 800;
+}
+
+.nav-tabs {
+margin-bottom: 30px;
+flex-wrap: wrap;
+}
+
+.section-heading {
+display: flex;
+align-items: end;
+justify-content: space-between;
+margin: 15px 0 20px;
+}
+
+.section-heading h2 {
+margin: 6px 0 0;
+font-size: 34px;
+}
+
+.live-pill, .count-pill {
+font-size: 9px;
+letter-spacing: 1px;
+color: #9be6b9;
+border: 1px solid #285b40;
+background: #10251a;
+padding: 7px 10px;
+border-radius: 20px;
+}
+
+.count-pill {
+color: #ddd;
+background: #222;
+border-color: #39393e;
+}
+
+.announcement-list {
+display: grid;
+gap: 12px;
+}
+
+.announcement {
+background: var(--panel);
+border: 1px solid var(--line);
+border-left: 3px solid var(--red);
+border-radius: 10px;
+padding: 18px;
+}
+
+.announcement-top {
+display: flex;
+justify-content: space-between;
+gap: 12px;
+align-items: center;
+}
+
+.announcement h3 {
+margin: 0;
+font-size: 16px;
+}
+
+.tag {
+font-size: 10px;
+color: #ff9297;
+background: #3a171a;
+padding: 5px 8px;
+border-radius: 5px;
+white-space: nowrap;
+}
+
+.announcement p {
+white-space: pre-wrap;
+color: #c5c5ca;
+line-height: 1.7;
+font-size: 13px;
+margin: 12px 0;
+}
+
+.announcement time {
+color: #777;
+font-size: 10px;
+}
+
+.empty {
+padding: 28px;
+text-align: center;
+color: var(--muted);
+border: 1px dashed var(--line);
+border-radius: 10px;
+}
+
+.info-grid {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 14px;
+margin-top: 22px;
+}
+
+.info-card {
+background: var(--panel);
+border: 1px solid var(--line);
+border-radius: 12px;
+padding: 19px;
+}
+
+.info-icon {
+font-size: 22px;
+}
+
+.info-card h3 {
+font-size: 14px;
+margin: 12px 0 7px;
+}
+
+.info-card p {
+font-size: 12px;
+color: var(--muted);
+line-height: 1.6;
+margin: 0;
+}
+
+.profile-form {
+max-width: 850px;
+}
+
+.form-grid {
+display: grid;
+grid-template-columns: 1fr 1fr;
+gap: 0 16px;
+}
+
+.search {
+max-width: 380px;
+margin-bottom: 18px;
+}
+
+.table-wrap {
+overflow: auto;
+}
+
+table {
+border-collapse: collapse;
+width: 100%;
+font-size: 12px;
+}
+
+th, td {
+text-align: left;
+padding: 13px 10px;
+border-bottom: 1px solid var(--line);
+white-space: nowrap;
+}
+
+th {
+color: #999;
+font-size: 10px;
+text-transform: uppercase;
+letter-spacing: 1px;
+}
+
+td {
+color: #ddd;
+}
+
+footer {
+text-align: center;
+color: #626269;
+font-size: 9px;
+letter-spacing: 2px;
+padding: 30px 0 22px;
+}
+
+footer span {
+color: var(--red);
+padding: 0 7px;
+}
+
+.toast {
+position: fixed;
+bottom: 22px;
+left: 50%;
+transform: translateX(-50%);
+background: #252529;
+border: 1px solid #45454a;
+padding: 12px 18px;
+border-radius: 9px;
+font-size: 12px;
+opacity: 0;
+pointer-events: none;
+transition: .2s;
+}
+
+.toast.show {
+opacity: 1;
+}
+
+@media(max-width: 760px) {
+.app-shell {
+padding: 0 16px;
+}
+.auth-layout {
+grid-template-columns: 1fr;
+gap: 28px;
+padding: 38px 0;
+}
+.hero::before {
+width: 96px;
+height: 96px;
+margin-bottom: 16px;
+}
+.hero h1 {
+font-size: 55px;
+}
+.hero p {
+font-size: 13px;
+}
+.auth-panel {
+justify-self: stretch;
+max-width: none;
+}
+.welcome-row {
+padding-top: 28px;
+}
+.welcome-row h1 {
+font-size: 43px;
+}
+.section-heading {
+align-items: start;
+gap: 10px;
+flex-direction: column;
+}
+.info-grid {
+grid-template-columns: 1fr;
+}
+.form-grid {
+grid-template-columns: 1fr;
+}
+.nav-tabs {
+gap: 3px;
+}
+.nav-tab {
+padding: 9px 10px;
+font-size: 12px;
+}
+.panel {
+padding: 18px;
+}
+.live-pill {
+align-self: start;
+}
+}

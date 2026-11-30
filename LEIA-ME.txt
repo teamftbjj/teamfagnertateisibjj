@@ -1,0 +1,37 @@
+FAGNER TATEISI BJJ — PRIMEIRA VERSÃO
+
+O QUE JÁ ESTÁ PREPARADO
+- Aplicativo web responsivo para celular e computador (PWA).
+- Login e criação de conta por e-mail/senha.
+- Cadastro automático com perfil de aluno.
+- Perfil editável: nascimento/idade, celular, cidade, sexo, faixa, grau, peso e categoria.
+- Painel de professor: lista de alunos e publicação de comunicados.
+- Comunicados visíveis para usuários autenticados.
+- Estrutura de segurança (RLS) no Supabase.
+
+IMPORTANTE
+O pacote é a primeira versão do aplicativo, mas os recursos online só funcionarão depois de conectar um projeto Supabase. Não há servidor ou banco online incluído no ZIP.
+
+PASSO A PASSO PARA ATIVAR
+1. Acesse https://supabase.com e crie uma conta/projeto.
+2. No painel do projeto, abra SQL Editor > New query.
+3. Abra o arquivo supabase_schema.sql, copie todo o conteúdo, cole no SQL Editor e clique em Run.
+4. Vá a Project Settings > API. Copie Project URL e anon/public key.
+5. Abra config.js e substitua:
+   COLE_AQUI_A_URL_DO_PROJETO
+   COLE_AQUI_A_CHAVE_ANON_PUBLIC
+   pela URL e chave do seu projeto.
+   Nunca use a service_role key no aplicativo.
+6. Em Authentication > Sign In / Providers > Email, configure a confirmação de e-mail conforme desejar. Para entrada imediata, desative Confirm email. Se ficar ativada, o aluno confirma pelo e-mail antes de entrar.
+7. Publique os arquivos em um serviço de hospedagem HTTPS (ex.: Netlify ou Vercel) para instalar como aplicativo no celular.
+8. Crie sua própria conta pelo aplicativo. Depois, no Supabase > SQL Editor, execute:
+   update public.profiles set role = 'admin' where email = 'SEU_EMAIL_AQUI';
+   Substitua pelo e-mail que usou no cadastro.
+9. Saia e entre novamente. Aparecerão as abas Alunos e Publicar aviso.
+
+OBSERVAÇÕES
+- O primeiro usuário cadastrado NÃO vira administrador automaticamente. Isso evita que qualquer pessoa ganhe acesso de professor. O administrador é definido manualmente pelo SQL acima.
+- Os alunos entram automaticamente como student, sem aprovação prévia.
+- Nesta versão, avisos aparecem dentro do aplicativo quando o aluno entra/atualiza a tela. Push notifications em segundo plano (notificação mesmo com o app fechado) serão uma etapa posterior.
+- Antes de usar com alunos reais, teste com contas fictícias e valide as políticas de acesso.
+- O banco guarda dados pessoais. Solicite apenas os dados necessários, informe os alunos sobre o uso dos dados e proteja o acesso administrativo.
