@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111111">
+  <meta name="description" content="Aplicativo oficial Fagner Tateisi BJJ">
+  <title>Fagner Tateisi BJJ</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="fagnertateise_logo.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-mark">FT<span>BJJ</span></div>
+      <div class="brand-copy"><strong>FAGNER TATEISI</strong><small>JIU-JITSU</small></div>
+      <button id="logoutBtn" class="ghost hidden">Sair</button>
+    </header>
+
+    <main>
+      <section id="authView" class="auth-layout">
+        <div class="hero">
+          <div class="eyebrow">DISCIPLINA • RESPEITO • EVOLUÇÃO</div>
+          <h1>Sua jornada<br><em>começa no tatame.</em></h1>
+          <p>Entre na comunidade Fagner Tateisi BJJ e acompanhe avisos, informações e sua trajetória no jiu-jitsu.</p>
+          <div class="hero-line"></div>
+        </div>
+        <div class="panel auth-panel">
+          <div class="tabs">
+            <button class="tab active" data-tab="login">Entrar</button>
+            <button class="tab" data-tab="signup">Criar cadastro</button>
+          </div>
+          <form id="loginForm" class="auth-form">
+            <h2>Bem-vindo de volta</h2>
+            <label>E-mail<input id="loginEmail" type="email" autocomplete="email" required placeholder="seu@email.com"></label>
+            <label>Senha<input id="loginPassword" type="password" autocomplete="current-password" required placeholder="Sua senha"></label>
+            <button class="primary" type="submit">Entrar no aplicativo</button>
+          </form>
+          
+          <!-- Formulário de Cadastro com Seleção de Maioridade -->
+          <div id="signupForm" class="auth-form hidden">
+            <h2>Faça seu cadastro</h2>
+            
+            <!-- Etapa 1: Pergunta inicial de maioridade -->
+            <div id="signupStepAgeCheck" style="margin-bottom: 16px;">
+              <p class="muted small" style="margin-bottom: 12px; font-weight: 600;">O aluno é maior de 18 anos?</p>
+              <div style="display: flex; gap: 12px;">
+                <button type="button" id="btnMajorYes" class="primary" style="flex: 1;">Sim</button>
+                <button type="button" id="btnMajorNo" class="ghost" style="flex: 1; border: 1px solid rgba(255,255,255,0.2);">Não</button>
+              </div>
+            </div>
+
+            <!-- Etapa 2A: Formulário Maior de 18 anos -->
+            <form id="signupFormMajor" class="hidden">
+              <p class="muted small">Preencha seus dados de atleta maior de idade.</p>
+              <label>Código de convite *
+                <input id="suMajorInviteCode" type="text" placeholder="Ex: FT-A1B2C3" style="text-transform: uppercase;" required />
+              </label>
+              <label>Nome completo<input id="suMajorName" required maxlength="100" placeholder="Nome e sobrenome"></label>
+              <label>E-mail<input id="suMajorEmail" type="email" required autocomplete="email" placeholder="seu@email.com"></label>
+              <label>Senha<input id="suMajorPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres"></label>
+              <label>Celular<input id="suMajorPhone" type="tel" placeholder="(18) 99999-9999"></label>
+              <label>Cidade<input id="suMajorCity" placeholder="Sua cidade"></label>
+              <label>Data de nascimento<input id="suMajorBirth" type="date" required></label>
+              <label>Melhor dia para vencimento da mensalidade
+                <select id="suMajorDueDay">
+                  <option value="10">Dia 10</option>
+                  <option value="21">Dia 21</option>
+                </select>
+              </label>
+              <label>Sexo
+                <select id="suMajorSex">
+                  <option value="">Selecione</option>
+                  <option value="Masculino">Masculino</option>
+                  <option value="Feminino">Feminino</option>
+                </select>
+              </label>
+              <label>Faixa
+                <select id="suMajorBelt">
+                  <option value="Branca">Branca</option>
+                  <option value="Cinza e Branca">Cinza e Branca</option>
+                  <option value="Cinza">Cinza</option>
+                  <option value="Cinza e Preta">Cinza e Preta</option>
+                  <option value="Amarela e Branca">Amarela e Branca</option>
+                  <option value="Amarela">Amarela</option>
+                  <option value="Amarela e Preta">Amarela e Preta</option>
+                  <option value="Laranja e Branca">Laranja e Branca</option>
+                  <option value="Laranja">Laranja</option>
+                  <option value="Laranja e Preta">Laranja e Preta</option>
+                  <option value="Verde e Branca">Verde e Branca</option>
+                  <option value="Verde">Verde</option>
+                  <option value="Verde e Preta">Verde e Preta</option>
+                  <option value="Azul">Azul</option>
+                  <option value="Roxa">Roxa</option>
+                  <option value="Marrom">Marrom</option>
+                  <option value="Preta">Preta</option>
+                  <option value="Coral">Coral</option>
+                  <option value="Vermelha">Vermelha</option>
+                </select>
+              </label>
+              <label>Grau (0 a 4)
+                <select id="suMajorDegree"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+              </label>
+              <label>Peso com kimono (kg)
+                <select id="suMajorWeight">
+                  <option value="">Selecione o peso</option>
+                </select>
+              </label>
+              <label>Categoria de peso
+                <input id="suMajorCategory" placeholder="Calculada automaticamente" readonly>
+              </label>
+
+              <!-- Saúde e Deficiência -->
+              <label>Existe algum problema de saúde?
+                <select id="suMajorHealthIssue">
+                  <option value="false">Não</option>
+                  <option value="true">Sim</option>
+                </select>
+              </label>
+              <label id="suMajorHealthDetailsWrap" class="hidden">Qual problema de saúde?
+                <input id="suMajorHealthDetails" maxlength="250" placeholder="Descreva brevemente...">
+              </label>
+
+              <label>Possui algum tipo de deficiência?
+                <select id="suMajorDisability">
+                  <option value="false">Não</option>
+                  <option value="true">Sim</option>
+                </select>
+              </label>
+              <label id="suMajorDisabilityDetailsWrap" class="hidden">Qual deficiência?
+                <input id="suMajorDisabilityDetails" maxlength="250" placeholder="Descreva brevemente...">
+              </label>
+
+              <label>Autoriza a publicação de imagens nas redes sociais?
+                <select id="suMajorPhotoAuth">
+                  <option value="true">Sim</option>
+                  <option value="false">Não</option>
+                </select>
+              </label>
+
+              <div style="margin: 14px 0 4px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; font-weight: 500; cursor: pointer;">
+                  <input id="acceptAppTermsMajor" type="checkbox" required style="width: auto; margin-top: 3px; flex-shrink: 0;">
+                  <span style="font-size: 0.88rem; line-height: 1.4;">
+                    Li e aceito o
+                    <button type="button" class="open-app-terms-btn" style="background: none; border: none; padding: 0; color: #d4af37; text-decoration: underline; cursor: pointer; font-weight: 600;">
+                      Regulamento, Condições de Uso e Orientações Iniciais do Aplicativo
+                    </button>.
+                  </span>
+                </label>
+              </div>
+
+              <div style="display: flex; gap: 12px; margin-top: 16px;">
+                <button class="primary" type="submit" style="flex: 2;">Criar minha conta</button>
+                <button type="button" class="ghost btnBackToAge" style="flex: 1;">Voltar</button>
+              </div>
+            </form>
+
+            <!-- Etapa 2B: Formulário Menor de 18 anos (Responsável + Atleta) -->
+            <form id="signupFormMinor" class="hidden">
+              <label>Código de convite *
+                <input id="suMinorInviteCode" type="text" placeholder="Ex: FT-A1B2C3" style="text-transform: uppercase;" required />
+              </label>
+
+              <div style="background: rgba(212,175,55,0.1); padding: 12px; border-radius: 8px; border-left: 3px solid #d4af37; margin-bottom: 16px;">
+                <p class="small" style="color: #d4af37; font-weight: 600; margin-bottom: 8px;">1. Informações do Responsável</p>
+                <label>Nome do responsável<input id="suMinorGuardianName" maxlength="100" placeholder="Nome completo"></label>
+                <label>Telefone do responsável<input id="suMinorGuardianPhone" type="tel" placeholder="(18) 99999-9999"></label>
+                <label>E-mail do responsável<input id="suMinorGuardianEmail" type="email" placeholder="responsavel@email.com"></label>
+              </div>
+
+              <p class="small" style="font-weight: 600; margin-bottom: 8px; color: #d4af37;">2. Informações do Atleta (Menor de idade)</p>
+              <label>Nome do atleta<input id="suMinorName" required maxlength="100" placeholder="Nome do aluno"></label>
+              <label>Senha de acesso<input id="suMinorPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres"></label>
+              <label>Celular do atleta<input id="suMinorPhone" type="tel" placeholder="(18) 99999-9999"></label>
+              <label>Cidade<input id="suMinorCity" placeholder="Sua cidade"></label>
+              <label>Data de nascimento do atleta<input id="suMinorBirth" type="date" required></label>
+              <label>Melhor dia para vencimento da mensalidade
+                <select id="suMinorDueDay">
+                  <option value="10">Dia 10</option>
+                  <option value="21">Dia 21</option>
+                </select>
+              </label>
+              <label>Sexo
+                <select id="suMinorSex">
+                  <option value="">Selecione</option>
+                  <option value="Masculino">Masculino</option>
+                  <option value="Feminino">Feminino</option>
+                </select>
+              </label>
+              <label>Faixa
+                <select id="suMinorBelt">
+                  <option value="Branca">Branca</option>
+                  <option value="Cinza e Branca">Cinza e Branca</option>
+                  <option value="Cinza">Cinza</option>
+                  <option value="Cinza e Preta">Cinza e Preta</option>
+                  <option value="Amarela e Branca">Amarela e Branca</option>
+                  <option value="Amarela">Amarela</option>
+                  <option value="Amarela e Preta">Amarela e Preta</option>
+                  <option value="Laranja e Branca">Laranja e Branca</option>
+                  <option value="Laranja">Laranja</option>
+                  <option value="Laranja e Preta">Laranja e Preta</option>
+                  <option value="Verde e Branca">Verde e Branca</option>
+                  <option value="Verde">Verde</option>
+                  <option value="Verde e Preta">Verde e Preta</option>
+                  <option value="Azul">Azul</option>
+                  <option value="Roxa">Roxa</option>
+                  <option value="Marrom">Marrom</option>
+                  <option value="Preta">Preta</option>
+                  <option value="Coral">Coral</option>
+                  <option value="Vermelha">Vermelha</option>
+                </select>
+              </label>
+              <label>Grau (0 a 4)
+                <select id="suMinorDegree"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select>
+              </label>
+              <label>Peso com kimono (kg)
+                <select id="suMinorWeight">
+                  <option value="">Selecione o peso</option>
+                </select>
+              </label>
+              <label>Categoria de peso
+                <input id="suMinorCategory" placeholder="Calculada automaticamente" readonly>
+              </label>
+
+              <!-- Saúde e Deficiência -->
+              <label>Existe algum problema de saúde?
+                <select id="suMinorHealthIssue">
+                  <option value="false">Não</option>
+                  <option value="true">Sim</option>
+                </select>
+              </label>
+              <label id="suMinorHealthDetailsWrap" class="hidden">Qual problema de saúde?
+                <input id="suMinorHealthDetails" maxlength="250" placeholder="Descreva brevemente...">
+              </label>
+
+              <label>Possui algum tipo de deficiência?
+                <select id="suMinorDisability">
+                  <option value="false">Não</option>
+                  <option value="true">Sim</option>
+                </select>
+              </label>
+              <label id="suMinorDisabilityDetailsWrap" class="hidden">Qual deficiência?
+                <input id="suMinorDisabilityDetails" maxlength="250" placeholder="Descreva brevemente...">
+              </label>
+
+              <label>Autoriza a publicação de imagens nas redes sociais?
+                <select id="suMinorPhotoAuth">
+                  <option value="true">Sim</option>
+                  <option value="false">Não</option>
+                </select>
+              </label>
+
+              <div style="margin: 14px 0 4px;">
+                <label style="display: flex; align-items: flex-start; gap: 10px; font-weight: 500; cursor: pointer;">
+                  <input id="acceptAppTermsMinor" type="checkbox" required style="width: auto; margin-top: 3px; flex-shrink: 0;">
+                  <span style="font-size: 0.88rem; line-height: 1.4;">
+                    Li e aceito o
+                    <button type="button" class="open-app-terms-btn" style="background: none; border: none; padding: 0; color: #d4af37; text-decoration: underline; cursor: pointer; font-weight: 600;">
+                      Regulamento, Condições de Uso e Orientações Iniciais do Aplicativo
+                    </button>.
+                    <span style="display: block; color: #fca5a5; font-size: 0.8rem; margin-top: 4px;">
+                      O envio do termo assinado pelo responsável poderá ser feito posteriormente no perfil.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <div style="display: flex; gap: 12px; margin-top: 16px;">
+                <button class="primary" type="submit" style="flex: 2;">Cadastrar menor de idade</button>
+                <button type="button" class="ghost btnBackToAge" style="flex: 1;">Voltar</button>
+              </div>
+            </form>
+
+          </div>
+
+          <div id="authMessage" class="message" role="status"></div>
+
+        </div> <!-- fecha auth-panel -->
+      </section> <!-- fecha authView -->
+
+      <!-- Área principal do aplicativo após o login -->
+      <section id="appView" class="hidden">
+        <div class="panel" style="margin-bottom: 16px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;">
+            <div>
+              <p class="muted small">Bem-vindo(a),</p>
+              <h2 id="welcomeName" style="margin:0;">Aluno</h2>
+            </div>
+            <div id="avatar" class="avatar">FT</div>
+          </div>
+          <nav style="display:flex; gap:8px; flex-wrap:wrap; margin-top:16px;">
+            <button type="button" class="nav-tab active" data-view="home">Início</button>
+            <button type="button" class="nav-tab" data-view="profile">Meu perfil</button>
+            <button type="button" class="nav-tab" data-view="students">Alunos</button>
+            <button type="button" class="nav-tab admin-only hidden" data-view="adminRegister">Cadastrar aluno</button>
+            <button type="button" class="nav-tab admin-only hidden" data-view="manage">Painel do professor</button>
+            <button type="button" class="nav-tab admin-only hidden" data-view="finance">Financeiro</button>
+            <button type="button" class="nav-tab" data-view="about">Sobre</button>
+          </nav>
+        </div>
+
+        <section id="homeSection" class="view-section">
+          <div id="myPaymentNoticesPanel" class="panel hidden" style="margin-bottom:14px; border-color: rgba(231,76,60,0.4);">
+            <h2>Avisos da sua mensalidade</h2>
+            <div id="myPaymentNoticesContainer"></div>
+          </div>
+          <div class="panel" style="margin-bottom:14px;">
+            <h2>Comunicados</h2>
+            <div id="announcements"><div class="empty">Carregando comunicados...</div></div>
+          </div>
+          <div class="panel" style="margin-bottom:14px;">
+            <h2>Aniversariantes do mês</h2>
+            <div id="birthdaysContainer"></div>
+          </div>
+          <div class="panel">
+            <h2>Enquetes e eventos</h2>
+            <div id="pollsContainer"></div>
+          </div>
+        </section>
+
+        <!-- Seção de Listagem de Alunos -->
+        <section id="studentsSection" class="view-section hidden">
+          <div class="panel">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
+              <h2>Lista de Alunos</h2>
+              <span id="studentCount" class="muted small">0 alunos</span>
+            </div>
+            <div style="overflow-x: auto;">
+              <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                <thead>
+                  <tr style="border-bottom: 1px solid var(--line);">
+                    <th style="padding: 8px;">Nome</th>
+                    <th style="padding: 8px;">Cidade</th>
+                    <th style="padding: 8px;">Faixa</th>
+                    <th style="padding: 8px;">Peso</th>
+                    <th style="padding: 8px;">Categoria</th>
+                  </tr>
+                </thead>
+                <tbody id="studentsTable">
+                  <!-- Dados preenchidos via carregarAlunos() no app.js -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Seção de Cadastro Administrativo de Aluno -->
+        <section id="adminRegisterSection" class="view-section hidden">
+          <div class="panel">
+            <h2>Cadastrar Novo Aluno</h2>
+            <p class="muted small">Adicione um novo aluno diretamente pelo painel do professor.</p>
+            <!-- O formulário ou conteúdo de cadastro admin costuma ser controlado pelo script -->
+            <div id="adminRegisterContainer"></div>
+          </div>
+        </section>
+
+        <section id="profileSection" class="view-section hidden">
+          <div class="panel">
+            <h2>Meu perfil</h2>
+            <form id="profileForm" class="auth-form">
+              <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
+                <img id="profileAvatarPreview" class="hidden" alt="Foto do perfil" style="width:72px;height:72px;object-fit:cover;border-radius:50%;flex-shrink:0;">
+                <div id="profileAvatarFallback" class="avatar" style="width:72px;height:72px;flex-shrink:0;">FT</div>
+                <label style="margin-bottom:0;flex:1;">
+                  Alterar foto do perfil (rosto)
+                  <input id="pAvatarInput" type="file" accept="image/*">
+                </label>
+              </div>
+              <label>Nome completo<input id="pName" required></label>
+              <label>Data de nascimento<input id="pBirth" type="date"></label>
+              <label>Idade<input id="pAge" readonly></label>
+              <label>Celular<input id="pPhone" type="tel"></label>
+              <label>Cidade<input id="pCity"></label>
+              <label>Sexo<select id="pSex"><option value="">Selecione</option><option>Masculino</option><option>Feminino</option></select></label>
+              <label id="pGuardianNameWrap" class="hidden">Nome do responsável<input id="pGuardianName"></label>
+              <label id="pGuardianPhoneWrap" class="hidden">Telefone do responsável<input id="pGuardianPhone"></label>
+
+              <!-- Bloco de Upload do Termo Assinado (Visível apenas para menores de idade) -->
+              <div id="pTermoUploadWrap" class="hidden" style="border-top:1px solid var(--line); padding-top:12px; margin-top:8px;">
+                <label style="color:#d4af37; font-weight:bold;">📄 Termo de Responsabilidade e Anamnese Assinados</label>
+                <p class="muted small" style="margin-bottom:8px;">Envie o documento escaneado ou foto nítida preenchida e assinada.</p>
+                <div id="termoStatusAtual" style="margin-bottom:8px; font-size:0.9rem;"></div>
+                <input type="file" id="pTermoFile" accept=".pdf,image/*">
+              </div>
+
+              <label>Faixa
+                <select id="pBelt">
+                  <option value="Branca">Branca</option>
+                  <option value="Cinza e Branca">Cinza e Branca</option>
+                  <option value="Cinza">Cinza</option>
+                  <option value="Cinza e Preta">Cinza e Preta</option>
+                  <option value="Amarela e Branca">Amarela e Branca</option>
+                  <option value="Amarela">Amarela</option>
+                  <option value="Amarela e Preta">Amarela e Preta</option>
+                  <option value="Laranja e Branca">Laranja e Branca</option>
+                  <option value="Laranja">Laranja</option>
+                  <option value="Laranja e Preta">Laranja e Preta</option>
+                  <option value="Verde e Branca">Verde e Branca</option>
+                  <option value="Verde">Verde</option>
+                  <option value="Verde e Preta">Verde e Preta</option>
+                  <option value="Azul">Azul</option>
+                  <option value="Roxa">Roxa</option>
+                  <option value="Marrom">Marrom</option>
+                  <option value="Preta">Preta</option>
+                  <option value="Coral">Coral</option>
+                  <option value="Vermelha">Vermelha</option>
+                </select>
+              </label>
+              <label>Grau<select id="pDegree"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></label>
+              <label>Peso com kimono (kg)<select id="pWeight"><option value="">Selecione o peso</option></select></label>
+              <label>Categoria de peso<input id="pCategory" readonly></label>
+              <label>Existe algum problema de saúde?<select id="pHealthIssue"><option value="false">Não</option><option value="true">Sim</option></select></label>
+              <label id="pHealthDetailsWrap" class="hidden">Qual problema de saúde?<input id="pHealthDetails"></label>
+              <label>Autoriza publicação de fotos?<select id="pPhotoAuth"><option value="true">Sim</option><option value="false">Não</option></select></label>
+              <button class="primary" type="submit">Salvar perfil</button>
+              <div id="profileMessage" class="message" role="status"></div>
+            </form>
+
+            <!-- Alterar Senha -->
+            <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12);">
+              <h3 style="margin-top: 0;">Alterar Senha</h3>
+              <form id="changePasswordForm" class="auth-form">
+                <label>Nova senha
+                  <input id="newPasswordInput" type="password" minlength="6" placeholder="Mínimo 6 caracteres" required>
+                </label>
+                <label>Confirmar nova senha
+                  <input id="confirmPasswordInput" type="password" minlength="6" placeholder="Repita a nova senha" required>
+                </label>
+                <div style="display: flex; gap: 10px; margin-top: 8px;">
+                  <button type="submit" class="primary">Atualizar senha</button>
+                </div>
+                <div id="changePasswordMessage" class="message" role="status"></div>
+              </form>
+            </div>
+
+            <!-- Excluir Cadastro -->
+            <div style="margin-top: 24px; padding: 16px; border-radius: 8px; border: 1px solid rgba(231, 76, 60, 0.45); background: rgba(231, 76, 60, 0.08);">
+              <h3 style="margin-top: 0; color: #ff6b6b;">Excluir Cadastro</h3>
+              <p class="muted small" style="margin-bottom: 12px;">
+                Ao excluir seu cadastro, seu acesso será encerrado e seu perfil será desativado no aplicativo. Esta ação não pode ser desfeita.
+              </p>
+              <button type="button" id="deleteAccountBtn" style="background: #e74c3c; color: #fff; border: none; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: 600;">
+                🗑️ Excluir meu cadastro
+              </button>
+              <div id="deleteAccountMessage" class="message" role="status"></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="manageSection" class="view-section hidden">
+          <div class="panel">
+            <h2>Painel do professor</h2>
+            <div style="display:flex;gap:8px;margin-bottom:14px;">
+              <button type="button" id="tabManageAnnouncement" class="primary">Comunicado</button>
+              <button type="button" id="tabManagePoll" class="ghost">Enquete</button>
+            </div>
+            <form id="announcementForm" class="auth-form">
+              <label>Título<input id="announcementTitle" required></label>
+              <label>Comunicado<textarea id="announcementBody" required></textarea></label>
+              <button class="primary" type="submit">Publicar comunicado</button>
+            </form>
+            <form id="pollForm" class="auth-form hidden">
+              <label>Título da enquete<input id="pollTitle" required></label>
+              <label>Data do evento<input id="pollEventDate" type="date" required></label>
+              <button class="primary" type="submit">Publicar enquete</button>
+            </form>
+
+            <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12);">
+              <h3 style="margin-bottom: 10px;">🎟️ Códigos de Convite para Cadastro</h3>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;">
+                <input id="inviteCodeLabel" type="text" placeholder="Observação opcional (ex: Turma Noite / João)" style="flex: 1; min-width: 200px;" />
+                <select id="inviteCodeSingleUse" style="width: auto;">
+                  <option value="true">Uso único (1 cadastro)</option>
+                  <option value="false">Múltiplos usos</option>
+                </select>
+                <button type="button" id="generateInviteCodeBtn" class="primary">➕ Gerar código</button>
+              </div>
+              <div id="inviteCodeMessage" class="message"></div>
+              <div id="inviteCodesList" style="display: flex; flex-direction: column; gap: 8px; margin-top: 10px;"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Seção Financeiro -->
+        <section id="financeSection" class="view-section hidden">
+          <div class="panel">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
+              <div>
+                <h2 style="margin: 0;">Financeiro — Alunos Ativos</h2>
+                <p class="muted small" style="margin: 4px 0 0 0;">Clique em um aluno para ver atraso, registrar pagamento, definir isenção ou gerenciar alertas.</p>
+              </div>
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <input id="financeMonthInput" type="month" style="width: auto;">
+                <span id="financeActiveCount" class="muted small">0 ativos</span>
+              </div>
+            </div>
+
+            <!-- Resumo rápido do mês -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px;">
+              <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;">
+                <span class="muted small" style="display: block;">Ativos</span>
+                <strong id="financeSummaryTotal" style="font-size: 1.2rem;">0</strong>
+              </div>
+              <div style="background: rgba(46, 204, 113, 0.08); border: 1px solid rgba(46, 204, 113, 0.3); border-radius: 8px; padding: 10px 12px;">
+                <span class="muted small" style="display: block;">Pagos no mês</span>
+                <strong id="financeSummaryPaid" style="font-size: 1.2rem; color: #2ecc71;">0</strong>
+              </div>
+              <div style="background: rgba(231, 76, 60, 0.08); border: 1px solid rgba(231, 76, 60, 0.35); border-radius: 8px; padding: 10px 12px;">
+                <span class="muted small" style="display: block;">Em atraso</span>
+                <strong id="financeSummaryOverdue" style="font-size: 1.2rem; color: #ff6b6b;">0</strong>
+              </div>
+              <div style="background: rgba(212, 175, 55, 0.08); border: 1px solid rgba(212, 175, 55, 0.3); border-radius: 8px; padding: 10px 12px;">
+                <span class="muted small" style="display: block;">A vencer</span>
+                <strong id="financeSummaryPending" style="font-size: 1.2rem; color: #d4af37;">0</strong>
+              </div>
+              <div style="background: rgba(155, 89, 182, 0.08); border: 1px solid rgba(155, 89, 182, 0.35); border-radius: 8px; padding: 10px 12px;">
+                <span class="muted small" style="display: block;">Isentos</span>
+                <strong id="financeSummaryExempt" style="font-size: 1.2rem; color: #bb8fce;">0</strong>
+              </div>
+            </div>
+
+            <!-- Busca e filtros -->
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px;">
+              <input id="financeSearchInput" type="search" placeholder="Buscar aluno ativo por nome..." style="flex: 1; min-width: 200px;">
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" class="finance-filter-btn primary" data-filter="all" style="padding: 6px 12px; font-size: 0.85rem;">Todos</button>
+                <button type="button" class="finance-filter-btn ghost" data-filter="overdue" style="padding: 6px 12px; font-size: 0.85rem;">Atrasados</button>
+                <button type="button" class="finance-filter-btn ghost" data-filter="pending" style="padding: 6px 12px; font-size: 0.85rem;">A vencer</button>
+                <button type="button" class="finance-filter-btn ghost" data-filter="paid" style="padding: 6px 12px; font-size: 0.85rem;">Pagos</button>
+                <button type="button" class="finance-filter-btn ghost" data-filter="exempt" style="padding: 6px 12px; font-size: 0.85rem;">Isentos</button>
+              </div>
+            </div>
+
+            <div id="financeMessage" class="message" role="status"></div>
+
+            <!-- Tabela de alunos ativos -->
+            <div style="overflow-x: auto;">
+              <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                <thead>
+                  <tr style="border-bottom: 1px solid var(--line);">
+                    <th style="padding: 8px;">Aluno</th>
+                    <th style="padding: 8px;">Vencimento</th>
+                    <th style="padding: 8px;">Situação</th>
+                    <th style="padding: 8px;">Atraso</th>
+                  </tr>
+                </thead>
+                <tbody id="financeStudentsTable">
+                  <tr>
+                    <td colspan="4" class="muted small" style="padding: 12px;">Abra a aba Financeiro para carregar os alunos ativos.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- Seção Sobre -->
+        <section id="aboutSection" class="view-section hidden">
+          <div class="panel">
+            <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 14px;">
+              <img src="fagnertateise_logo.png" alt="Logo Fagner Tateisi BJJ" style="width: 64px; height: 64px; object-fit: contain; border-radius: 12px; background: rgba(255,255,255,0.04); padding: 6px; border: 1px solid var(--line);">
+              <div>
+                <span class="eyebrow" style="display: block; margin-bottom: 4px;">DISCIPLINA • RESPEITO • EVOLUÇÃO</span>
+                <h2 style="margin: 0;">Fagner Tateisi Jiu-Jitsu</h2>
+                <span class="muted small">Aplicativo oficial da equipe • Versão 1.0</span>
+              </div>
+            </div>
+
+            <p style="font-size: 0.92rem; line-height: 1.6; margin-top: 0;">
+              Este aplicativo foi criado para facilitar a comunicação da equipe, o acompanhamento de comunicados, enquetes e eventos, a atualização do perfil do atleta e o acesso rápido aos documentos importantes. O uso do aplicativo não substitui a matrícula presencial na academia.
+            </p>
+
+            <div style="border-top: 1px solid var(--line); padding-top: 14px; margin-top: 14px;">
+              <h3 style="margin: 0 0 8px 0; font-size: 1rem;">📄 Documentos e Regulamentos</h3>
+              <p class="muted small" style="margin: 0 0 10px 0;">
+                Consulte a qualquer momento as regras de uso do aplicativo e os documentos da equipe:
+              </p>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="ghost open-app-terms-btn" style="border: 1px solid rgba(212,175,55,0.5); color: #d4af37;">
+                  📜 Regulamento do App
+                </button>
+                <a href="regulamento_team_fagner_tateisi.pdf" target="_blank" rel="noopener noreferrer" class="ghost" style="text-decoration: none; display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); font-size: 0.88rem;">
+                  ⬇️ Regulamento (PDF)
+                </a>
+                <a href="termo_responsabilidade_fagner_tateisi.pdf" target="_blank" rel="noopener noreferrer" class="ghost" style="text-decoration: none; display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); font-size: 0.88rem;">
+                  📄 Termo de Responsabilidade
+                </a>
+                <a href="ficha_anamnese_fagner_tateisi.pdf" target="_blank" rel="noopener noreferrer" class="ghost" style="text-decoration: none; display: inline-flex; align-items: center; padding: 8px 12px; border-radius: 6px; border: 1px solid var(--line); font-size: 0.88rem;">
+                  📋 Ficha de Anamnese
+                </a>
+              </div>
+            </div>
+
+            <div style="border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px;">
+              <h3 style="margin: 0 0 8px 0; font-size: 1rem;">🥋 Orientações e Convivência</h3>
+              <ul style="margin: 0; padding-left: 18px; font-size: 0.9rem; line-height: 1.65;">
+                <li>Respeito mútuo dentro e fora do tatame, pontualidade e zelo pelo ambiente de treino.</li>
+                <li>Higiene pessoal e do kimono, além de atenção às orientações médicas e de saúde.</li>
+                <li>Dados cadastrais e autorizações de uso de imagem são utilizados para organização interna e comunicação da equipe.</li>
+              </ul>
+            </div>
+
+            <div style="border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+              <div>
+                <strong style="display: block; font-size: 0.92rem;">Atendimento e Redes Oficiais</strong>
+                <span class="muted small">Dúvidas sobre cadastro, treinos ou mensalidades e acompanhamento da equipe.</span>
+              </div>
+              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                <a href="https://www.instagram.com/fagnerjiujitsu/" target="_blank" rel="noopener noreferrer" class="ghost" style="text-decoration: none; display: inline-flex; align-items: center; padding: 10px 14px; border-radius: 6px; border: 1px solid rgba(212,175,55,0.5); color: #d4af37; font-weight: 700;">
+                  📸 Instagram (@fagnerjiujitsu)
+                </a>
+                <button type="button" id="aboutWhatsappBtn" style="background: #25D366; color: #fff; border: none; padding: 10px 14px; border
