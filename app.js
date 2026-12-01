@@ -562,32 +562,54 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  const admRegSex = document.getElementById('admRegSex');
-const admRegCategory = document.getElementById('admRegCategory');
-
-function normalizarSexoAdmin(valor) {
-  if (valor === 'M') return 'Masculino';
-  if (valor === 'F') return 'Feminino';
-  return valor;
-}
-
-function catAdminReg() {
-  if (admRegWeight && admRegSex && admRegCategory) {
-    admRegCategory.value = calcularCategoriaPeso(
-      admRegWeight.value,
-      normalizarSexoAdmin(admRegSex.value)
-    );
+  function normalizarSexoCadastro(valor) {
+    if (valor === 'M' || valor === 'm') return 'Masculino';
+    if (valor === 'F' || valor === 'f') return 'Feminino';
+    return valor;
   }
-}
 
-if (admRegSex) admRegSex.addEventListener('change', catAdminReg);
-if (admRegWeight) admRegWeight.addEventListener('change', catAdminReg);
+  const suMajorSex = document.getElementById('suMajorSex');
+  const suMajorCategory = document.getElementById('suMajorCategory');
+  function catMajor() {
+    if (suMajorWeight && suMajorSex && suMajorCategory) {
+      suMajorCategory.value = calcularCategoriaPeso(
+        suMajorWeight.value,
+        normalizarSexoCadastro(suMajorSex.value)
+      );
+    }
+  }
+  if (suMajorSex) suMajorSex.addEventListener('change', catMajor);
+  if (suMajorWeight) suMajorWeight.addEventListener('change', catMajor);
+
+  const admRegSex = document.getElementById('admRegSex');
+  const admRegCategory = document.getElementById('admRegCategory');
+
+  function normalizarSexoAdmin(valor) {
+    if (valor === 'M') return 'Masculino';
+    if (valor === 'F') return 'Feminino';
+    return valor;
+  }
+
+  function catAdminReg() {
+    if (admRegWeight && admRegSex && admRegCategory) {
+      admRegCategory.value = calcularCategoriaPeso(
+        admRegWeight.value,
+        normalizarSexoAdmin(admRegSex.value)
+      );
+    }
+  }
+
+  if (admRegSex) admRegSex.addEventListener('change', catAdminReg);
+  if (admRegWeight) admRegWeight.addEventListener('change', catAdminReg);
 
   const suMinorSex = document.getElementById('suMinorSex');
   const suMinorCategory = document.getElementById('suMinorCategory');
   function catMinor() {
     if (suMinorWeight && suMinorSex && suMinorCategory) {
-      suMinorCategory.value = calcularCategoriaPeso(suMinorWeight.value, suMinorSex.value);
+      suMinorCategory.value = calcularCategoriaPeso(
+        suMinorWeight.value,
+        normalizarSexoCadastro(suMinorSex.value)
+      );
     }
   }
   if (suMinorSex) suMinorSex.addEventListener('change', catMinor);
