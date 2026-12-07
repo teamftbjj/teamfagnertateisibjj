@@ -71,7 +71,16 @@
               <label>E-mail<input id="suMajorEmail" type="email" required autocomplete="email" placeholder="seu@email.com"></label>
               <label>Senha<input id="suMajorPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres"></label>
               <label>Celular<input id="suMajorPhone" type="tel" placeholder="(18) 99999-9999"></label>
-              <label>Cidade<input id="suMajorCity" placeholder="Sua cidade"></label>
+              <label>Estado
+                <select id="suMajorState">
+                  <option value="">Selecione o estado (UF)</option>
+                </select>
+              </label>
+              <label>Cidade
+                <select id="suMajorCity" disabled>
+                  <option value="">Selecione o estado primeiro</option>
+                </select>
+              </label>
               <label>Data de nascimento<input id="suMajorBirth" type="date" required></label>
               <label>Melhor dia para vencimento da mensalidade
                 <select id="suMajorDueDay">
@@ -184,7 +193,16 @@
               <label>Nome do atleta<input id="suMinorName" required maxlength="100" placeholder="Nome do aluno"></label>
               <label>Senha de acesso<input id="suMinorPassword" type="password" required minlength="6" autocomplete="new-password" placeholder="Mínimo de 6 caracteres"></label>
               <label>Celular do atleta<input id="suMinorPhone" type="tel" placeholder="(18) 99999-9999"></label>
-              <label>Cidade<input id="suMinorCity" placeholder="Sua cidade"></label>
+              <label>Estado
+                <select id="suMinorState">
+                  <option value="">Selecione o estado (UF)</option>
+                </select>
+              </label>
+              <label>Cidade
+                <select id="suMinorCity" disabled>
+                  <option value="">Selecione o estado primeiro</option>
+                </select>
+              </label>
               <label>Data de nascimento do atleta<input id="suMinorBirth" type="date" required></label>
               <label>Melhor dia para vencimento da mensalidade
                 <select id="suMinorDueDay">
@@ -345,7 +363,16 @@
               <label>Data de nascimento<input id="pBirth" type="date"></label>
               <label>Idade<input id="pAge" readonly></label>
               <label>Celular<input id="pPhone" type="tel"></label>
-              <label>Cidade<input id="pCity"></label>
+              <label>Estado
+                <select id="pState">
+                  <option value="">Selecione o estado (UF)</option>
+                </select>
+              </label>
+              <label>Cidade
+                <select id="pCity" disabled>
+                  <option value="">Selecione o estado primeiro</option>
+                </select>
+              </label>
               <label>Sexo<select id="pSex"><option value="">Selecione</option><option>Masculino</option><option>Feminino</option></select></label>
               <label id="pGuardianNameWrap" class="hidden">Nome do responsável<input id="pGuardianName"></label>
               <label id="pGuardianPhoneWrap" class="hidden">Telefone do responsável<input id="pGuardianPhone"></label>
@@ -459,7 +486,16 @@
                 <label>E-mail de acesso *<input id="admRegEmail" type="email" required placeholder="aluno@email.com"></label>
                 <label>Senha inicial *<input id="admRegPassword" type="password" required minlength="6" placeholder="Mínimo 6 caracteres"></label>
                 <label>Celular / WhatsApp<input id="admRegPhone" type="tel" placeholder="(18) 99999-9999"></label>
-                <label>Cidade<input id="admRegCity" placeholder="Ex: Presidente Prudente"></label>
+                <label>Estado
+                  <select id="admRegState">
+                    <option value="">Selecione o estado (UF)</option>
+                  </select>
+                </label>
+                <label>Cidade
+                  <select id="admRegCity" disabled>
+                    <option value="">Selecione o estado primeiro</option>
+                  </select>
+                </label>
                 <label>Data de nascimento<input id="admRegBirth" type="date"></label>
                 <label>Sexo
                   <select id="admRegSex">
@@ -743,7 +779,16 @@
         <label>Nome completo<input id="editName" required></label>
         <label>E-mail<input id="editEmail" readonly></label>
         <label>Celular<input id="editPhone" type="tel"></label>
-        <label>Cidade<input id="editCity"></label>
+        <label>Estado
+          <select id="editState">
+            <option value="">Selecione o estado (UF)</option>
+          </select>
+        </label>
+        <label>Cidade
+          <select id="editCity" disabled>
+            <option value="">Selecione o estado primeiro</option>
+          </select>
+        </label>
         <label>Data de nascimento<input id="editBirth" type="date"></label>
         <label id="editGuardianNameWrap" class="hidden">Nome do responsável<input id="editGuardianName"></label>
         <label id="editGuardianPhoneWrap" class="hidden">Telefone do responsável<input id="editGuardianPhone"></label>

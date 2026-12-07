@@ -4,6 +4,240 @@ const supabaseKey = window.SUPABASE_ANON_KEY;
 const client = supabase.createClient(supabaseUrl, supabaseKey);
 
 // ==========================================
+// LOCALIDADES DO BRASIL (IBGE - ESTADOS E CIDADES)
+// ==========================================
+const IBGE_ESTADOS_URL = 'https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome';
+let cacheEstadosIBGE = null;
+const cacheCidadesIBGE = new Map();
+
+async function obterEstadosIBGE() {
+  if (Array.isArray(cacheEstadosIBGE) && cacheEstadosIBGE.length > 0) {
+    return cacheEstadosIBGE;
+  }
+
+  try {
+    const cachedSession = sessionStorage.getItem('ibge_estados_v1');
+    if (cachedSession) {
+      const parsed = JSON.parse(cachedSession);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        cacheEstadosIBGE = parsed;
+        return parsed;
+      }
+    }
+  } catch (_) {}
+
+  const resp = await fetch(IBGE_ESTADOS_URL);
+  if (!resp.ok) throw new Error('Falha ao consultar estados no IBGE');
+  const dados = await resp.json();
+  cacheEstadosIBGE = Array.isArray(dados) ? dados : [];
+
+  try {
+    sessionStorage.setItem('ibge_estados_v1', JSON.stringify(cacheEstadosIBGE));
+  } catch (_) {}
+
+  return cacheEstadosIBGE;
+}
+
+async function obterCidadesIBGEPorUF(siglaUF) {
+  const ufLimpa = String(siglaUF || '').trim().toUpperCase();
+  if (!ufLimpa) return [];
+
+  if (cacheCidadesIBGE.has(ufLimpa)) {
+    return cacheCidadesIBGE.get(ufLimpa);
+  }
+
+  const sessionKey = `ibge_cidades_${ufLimpa}_v1`;
+  try {
+    const cachedSession = sessionStorage.getItem(sessionKey);
+    if (cachedSession) {
+      const parsed = JSON.parse(cachedSession);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        cacheCidadesIBGE.set(ufLimpa, parsed);
+        return parsed;
+      }
+    }
+  } catch (_) {}
+
+  const url = `https://servicodados.ibge.gov.br/api/v1/localidades/estados/${encodeURIComponent(ufLimpa)}/municipios?orderBy=nome`;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('Falha ao consultar municípios no IBGE');
+  const dados = await resp.json();
+  const lista = Array.isArray(dados) ? dados : [];
+  cacheCidadesIBGE.set(ufLimpa, lista);
+
+  try {
+    sessionStorage.setItem(sessionKey, JSON.stringify(lista));
+  } catch (_) {}
+
+  return lista;
+}
+
+function extrairUFDeCidadeSalva(valorCidade) {
+  if (!valorCidade || typeof valorCidade !== 'string') return '';
+  const match = valorCidade.match(/[-/]\s*([A-Za-z]{2})\s*$/);
+  return match ? match[1].toUpperCase() : '';
+}
+
+function limparNomeCidadeSalva(valorCidade) {
+  if (!valorCidade || typeof valorCidade !== 'string') return '';
+  return valorCidade.replace(/\s*[-/]\s*[A-Za-z]{2}\s*$/, '').trim();
+}
+
+async function popularSelectEstado(selectEstado, estadoSelecionado = '') {
+  if (!selectEstado || selectEstado.tagName !== 'SELECT') return '';
+
+  const valorAtual = estadoSelecionado || selectEstado.value || '';
+  selectEstado.innerHTML = '<option value="">Carregando estados...</option>';
+
+  try {
+    const estados = await obterEstadosIBGE();
+    selectEstado.innerHTML = '<option value="">Selecione o estado (UF)</option>';
+
+    let ufFinal = '';
+    estados.forEach((uf) => {
+      const opt = document.createElement('option');
+      opt.value = uf.sigla;
+      opt.dataset.estadoNome = uf.nome;
+      opt.textContent = `${uf.sigla} - ${uf.nome}`;
+      if (valorAtual && valorAtual.trim().toUpperCase() === uf.sigla.toUpperCase()) {
+        opt.selected = true;
+        ufFinal = uf.sigla;
+      }
+      selectEstado.appendChild(opt);
+    });
+
+    if (!ufFinal && valorAtual) {
+      const encontradaPorNome = estados.find(
+        (uf) => uf.nome.toLowerCase() === valorAtual.trim().toLowerCase()
+      );
+      if (encontradaPorNome) {
+        selectEstado.value = encontradaPorNome.sigla;
+        ufFinal = encontradaPorNome.sigla;
+      }
+    }
+
+    return ufFinal;
+  } catch (err) {
+    console.error('Erro ao carregar estados IBGE:', err);
+    selectEstado.innerHTML = '<option value="">Selecione o estado (UF)</option>';
+    const ufsFallback = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+    ufsFallback.forEach((sigla) => {
+      const opt = document.createElement('option');
+      opt.value = sigla;
+      opt.textContent = sigla;
+      if (valorAtual && valorAtual.trim().toUpperCase() === sigla) {
+        opt.selected = true;
+        ufFinal = sigla;
+      }
+      selectEstado.appendChild(opt);
+    });
+    return ufFinal;
+  }
+}
+
+async function popularSelectCidade(selectCidade, siglaUF, cidadeSelecionada = '') {
+  if (!selectCidade) return;
+
+  if (selectCidade.tagName !== 'SELECT') {
+    if (cidadeSelecionada) selectCidade.value = cidadeSelecionada;
+    return;
+  }
+
+  const ufLimpa = String(siglaUF || '').trim().toUpperCase();
+  const cidadeLimpa = limparNomeCidadeSalva(cidadeSelecionada);
+
+  if (!ufLimpa) {
+    selectCidade.innerHTML = '<option value="">Selecione o estado primeiro</option>';
+    selectCidade.disabled = true;
+    return;
+  }
+
+  selectCidade.disabled = true;
+  selectCidade.innerHTML = '<option value="">Carregando cidades...</option>';
+
+  try {
+    const municipios = await obterCidadesIBGEPorUF(ufLimpa);
+    selectCidade.innerHTML = '<option value="">Selecione a cidade</option>';
+
+    let encontrou = false;
+    municipios.forEach((mun) => {
+      const opt = document.createElement('option');
+      opt.value = mun.nome;
+      opt.textContent = mun.nome;
+      if (cidadeLimpa && mun.nome.toLowerCase() === cidadeLimpa.toLowerCase()) {
+        opt.selected = true;
+        encontrou = true;
+      }
+      selectCidade.appendChild(opt);
+    });
+
+    if (cidadeLimpa && !encontrou) {
+      const optExtra = document.createElement('option');
+      optExtra.value = cidadeLimpa;
+      optExtra.textContent = cidadeLimpa;
+      optExtra.selected = true;
+      selectCidade.prepend(optExtra);
+    }
+
+    selectCidade.disabled = false;
+  } catch (err) {
+    console.error('Erro ao carregar cidades IBGE:', err);
+    selectCidade.innerHTML = '<option value="">Selecione a cidade</option>';
+    if (cidadeLimpa) {
+      const optFallback = document.createElement('option');
+      optFallback.value = cidadeLimpa;
+      optFallback.textContent = cidadeLimpa;
+      optFallback.selected = true;
+      selectCidade.appendChild(optFallback);
+    }
+    selectCidade.disabled = false;
+  }
+}
+
+async function definirEstadoECidade(selectEstado, selectCidade, estadoValor = '', cidadeValor = '') {
+  const ufDetectada = estadoValor || extrairUFDeCidadeSalva(cidadeValor);
+  const cidadeLimpa = limparNomeCidadeSalva(cidadeValor);
+
+  if (selectEstado && selectEstado.tagName === 'SELECT') {
+    const ufAplicada = await popularSelectEstado(selectEstado, ufDetectada);
+    await popularSelectCidade(selectCidade, ufAplicada || ufDetectada, cidadeLimpa);
+  } else if (selectCidade) {
+    if (selectCidade.tagName === 'SELECT') {
+      if (ufDetectada) {
+        await popularSelectCidade(selectCidade, ufDetectada, cidadeLimpa);
+      } else if (cidadeLimpa) {
+        selectCidade.disabled = false;
+        selectCidade.innerHTML = `<option value="${escapeHtml(cidadeLimpa)}">${escapeHtml(cidadeLimpa)}</option>`;
+        selectCidade.value = cidadeLimpa;
+      }
+    } else if (cidadeLimpa) {
+      selectCidade.value = cidadeLimpa;
+    }
+  }
+}
+
+function vincularSeletorEstadoCidade(estadoId, cidadeId) {
+  const estadoEl = estadoId ? document.getElementById(estadoId) : null;
+  const cidadeEl = cidadeId ? document.getElementById(cidadeId) : null;
+
+  if (estadoEl && estadoEl.tagName === 'SELECT') {
+    popularSelectEstado(estadoEl, estadoEl.value || '').then((ufInicial) => {
+      if (cidadeEl && cidadeEl.tagName === 'SELECT') {
+        popularSelectCidade(cidadeEl, ufInicial || estadoEl.value || '', cidadeEl.value || '');
+      }
+    });
+
+    estadoEl.addEventListener('change', () => {
+      if (cidadeEl && cidadeEl.tagName === 'SELECT') {
+        popularSelectCidade(cidadeEl, estadoEl.value, '');
+      }
+    });
+  } else if (cidadeEl && cidadeEl.tagName === 'SELECT') {
+    cidadeEl.disabled = false;
+  }
+}
+
+// ==========================================
 // HIERARQUIA, CORES E LISTRAS DAS FAIXAS
 // ==========================================
 const listaFaixasOrdenadas = [
@@ -534,6 +768,13 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('editBelt')
   ]);
 
+  // Vincula seletores automáticos de Estado e Cidade via IBGE em todos os fluxos
+  vincularSeletorEstadoCidade('suMajorState', 'suMajorCity');
+  vincularSeletorEstadoCidade('suMinorState', 'suMinorCity');
+  vincularSeletorEstadoCidade('admRegState', 'admRegCity');
+  vincularSeletorEstadoCidade('pState', 'pCity');
+  vincularSeletorEstadoCidade('editState', 'editCity');
+
   const btnMajorYes = document.getElementById('btnMajorYes');
   const btnMajorNo = document.getElementById('btnMajorNo');
   const signupStepAgeCheck = document.getElementById('signupStepAgeCheck');
@@ -730,6 +971,7 @@ if (signupFormMajorEl) {
     const password = document.getElementById('suMajorPassword').value;
     const full_name = document.getElementById('suMajorName').value;
     const phone = document.getElementById('suMajorPhone').value;
+    const state = document.getElementById('suMajorState')?.value || null;
     const city = document.getElementById('suMajorCity').value;
     const sex = document.getElementById('suMajorSex').value || null;
     const belt = normalizarFaixa(document.getElementById('suMajorBelt').value);
@@ -749,7 +991,7 @@ if (signupFormMajorEl) {
       password,
       options: {
         data: {
-          full_name, phone, city, birth_date: birthDate, sex, belt, degree, weight, weight_category,
+          full_name, phone, state, city, birth_date: birthDate, sex, belt, degree, weight, weight_category,
           has_health_issue, health_issue_details, has_disability, disability_details, photo_authorization,
           due_day
         }
@@ -765,6 +1007,7 @@ if (signupFormMajorEl) {
       document.getElementById('signupStepAgeCheck')?.classList.remove('hidden');
       document.getElementById('suMajorHealthDetailsWrap')?.classList.add('hidden');
       document.getElementById('suMajorDisabilityDetailsWrap')?.classList.add('hidden');
+      await definirEstadoECidade(document.getElementById('suMajorState'), document.getElementById('suMajorCity'), '', '');
     }
   });
 }
@@ -795,6 +1038,7 @@ if (signupFormMinorEl) {
 
     const full_name = document.getElementById('suMinorName').value;
     const phone = document.getElementById('suMinorPhone').value;
+    const state = document.getElementById('suMinorState')?.value || null;
     const city = document.getElementById('suMinorCity').value;
     const sex = document.getElementById('suMinorSex').value || null;
     const belt = normalizarFaixa(document.getElementById('suMinorBelt').value);
@@ -817,7 +1061,7 @@ if (signupFormMinorEl) {
       password,
       options: {
         data: {
-          full_name, phone, city, birth_date: birthDate, sex, belt, degree, weight, weight_category,
+          full_name, phone, state, city, birth_date: birthDate, sex, belt, degree, weight, weight_category,
           guardian_name, guardian_phone, guardian_email,
           has_health_issue, health_issue_details, has_disability, disability_details, photo_authorization,
           due_day
@@ -845,6 +1089,7 @@ if (signupFormMinorEl) {
       document.getElementById('signupStepAgeCheck')?.classList.remove('hidden');
       document.getElementById('suMinorHealthDetailsWrap')?.classList.add('hidden');
       document.getElementById('suMinorDisabilityDetailsWrap')?.classList.add('hidden');
+      await definirEstadoECidade(document.getElementById('suMinorState'), document.getElementById('suMinorCity'), '', '');
 
       if (guardian_phone && typeof window.enviarTermosWhatsApp === 'function') {
         if (confirm('Cadastro concluído! Deseja receber os links do Termo de Responsabilidade e da Ficha de Anamnese no WhatsApp agora?')) {
@@ -863,6 +1108,7 @@ if (adminRegisterForm) {
     const password = document.getElementById('admRegPassword')?.value || '';
     const full_name = document.getElementById('admRegName')?.value || '';
     const phone = document.getElementById('admRegPhone')?.value || '';
+    const state = document.getElementById('admRegState')?.value || null;
     const city = document.getElementById('admRegCity')?.value || '';
     const birth_date = document.getElementById('admRegBirth')?.value || null;
     const sex = document.getElementById('admRegSex')?.value || null;
@@ -880,7 +1126,7 @@ if (adminRegisterForm) {
       email, password,
       options: {
         data: {
-          full_name, phone, city, birth_date, sex, belt, degree, weight, weight_category,
+          full_name, phone, state, city, birth_date, sex, belt, degree, weight, weight_category,
           guardian_name, guardian_phone, has_health_issue, health_issue_details, photo_authorization, is_active: true
         }
       }
@@ -901,6 +1147,7 @@ if (adminRegisterForm) {
       }
 
       adminRegisterForm.reset();
+      await definirEstadoECidade(document.getElementById('admRegState'), document.getElementById('admRegCity'), '', '');
       if (typeof carregarAlunos === 'function') carregarAlunos();
     }
   });
@@ -1003,7 +1250,12 @@ async function carregarPerfil(userId) {
     setVal('pBirth', data.birth_date);
     setVal('pAge', calcularIdade(data.birth_date));
     setVal('pPhone', data.phone);
-    setVal('pCity', data.city);
+    await definirEstadoECidade(
+      document.getElementById('pState'),
+      document.getElementById('pCity'),
+      data.state || '',
+      data.city || ''
+    );
     setVal('pSex', data.sex);
     setVal('pBelt', normalizarFaixa(data.belt));
     setVal('pDegree', data.degree || 0);
@@ -1149,6 +1401,9 @@ if (profileFormEl) {
       photo_authorization: document.getElementById('pPhotoAuth')?.value === 'false' ? false : true,
       updated_at: new Date().toISOString()
     };
+
+    const pStateVal = document.getElementById('pState')?.value;
+    if (pStateVal !== undefined) updates.state = pStateVal || null;
 
     if (novaAvatarUrl) updates.avatar_url = novaAvatarUrl;
     if (novaTermoUrl) updates.termo_assinado_url = novaTermoUrl;
@@ -2226,7 +2481,12 @@ window.abrirModalEdicao = async function(userId) {
   setVal('editName', data.full_name);
   setVal('editEmail', data.email);
   setVal('editPhone', data.phone);
-  setVal('editCity', data.city);
+  await definirEstadoECidade(
+    document.getElementById('editState'),
+    document.getElementById('editCity'),
+    data.state || '',
+    data.city || ''
+  );
   setVal('editBirth', data.birth_date);
   setVal('editSex', data.sex);
   setVal('editBelt', normalizarFaixa(data.belt));
@@ -2340,6 +2600,9 @@ if (adminEditForm) {
       is_active: document.getElementById('editIsActive')?.value === 'true',
       updated_at: new Date()
     };
+
+    const editStateVal = document.getElementById('editState')?.value;
+    if (editStateVal !== undefined) updates.state = editStateVal || null;
 
     const { error } = await client.from('profiles').update(updates).eq('id', userId);
 
