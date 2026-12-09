@@ -88,12 +88,12 @@ async function popularSelectEstado(selectEstado, estadoSelecionado = '') {
 
   const valorAtual = estadoSelecionado || selectEstado.value || '';
   selectEstado.innerHTML = '<option value="">Carregando estados...</option>';
+  let ufFinal = '';
 
   try {
     const estados = await obterEstadosIBGE();
     selectEstado.innerHTML = '<option value="">Selecione o estado (UF)</option>';
 
-    let ufFinal = '';
     estados.forEach((uf) => {
       const opt = document.createElement('option');
       opt.value = uf.sigla;
@@ -1184,6 +1184,7 @@ async function verificarSessao() {
     document.getElementById('appView')?.classList.remove('hidden');
     document.getElementById('logoutBtn')?.classList.remove('hidden');
     carregarPerfil(session.user.id);
+    sincronizarUsuarioOneSignal(session.user.id);
     carregarMeusAvisosFinanceiros(session.user.id);
     carregarComunicados();
     carregarEnquetes();
@@ -2976,6 +2977,27 @@ if (btnSalvarNovaSenha) {
       alert("Senha alterada com sucesso!");
       document.getElementById("boxNovaSenha")?.classList.add("hidden");
       window.history.replaceState({}, document.title, window.location.pathname);
+    }
+  });
+}
+
+// ==========================================
+// INTEGRAÇÃO AUXILIAR COM ONESIGNAL (OPCIONAL)
+// ==========================================
+function executarComOneSignal(callback) {
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  window.OneSignalDeferred.push(async function(OneSignal) {
+    await callback(OneSignal);
+  });
+}
+
+async function sincronizarUsuarioOneSignal(userId) {
+  if (!userId) return;
+  executarComOneSignal(async (OneSignal) => {
+    try {
+      await OneSignal.login(String(userId));
+    } catch (err) {
+      console.warn('Aviso ao vincular usuário no OneSignal:', err);
     }
   });
 }

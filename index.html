@@ -11,6 +11,15 @@
   <link rel="stylesheet" href="styles.css">
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>
+    window.OneSignalDeferred = window.OneSignalDeferred || [];
+    OneSignalDeferred.push(async function(OneSignal) {
+      await OneSignal.init({
+        appId: "e2e33bb5-58fa-4387-b55a-755ce0102547"
+      });
+    });
+  </script>
 </head>
 <body>
   <div class="app-shell">
@@ -484,7 +493,7 @@
               <form id="adminRegisterForm" class="auth-form">
                 <label>Nome completo *<input id="admRegName" required placeholder="Nome completo do aluno"></label>
                 <label>E-mail de acesso *<input id="admRegEmail" type="email" required placeholder="aluno@email.com"></label>
-                <label>Senha inicial *<input id="admRegPassword" type="password" required minlength="6" placeholder="Mínimo 6 caracteres"></label>
+                <label>Senha inicial *<input id="admRegPassword" type="password" required minlength="6" placeholder="Mínimo de 6 caracteres"></label>
                 <label>Celular / WhatsApp<input id="admRegPhone" type="tel" placeholder="(18) 99999-9999"></label>
                 <label>Estado
                   <select id="admRegState">
