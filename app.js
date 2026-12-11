@@ -1460,7 +1460,7 @@ async function carregarComunicados() {
     ` : '';
 
     const imagemHtml = a.image_url
-      ? `<img src="${escapeHtml(a.image_url)}" alt="${escapeHtml(a.title || 'Imagem do comunicado')}" style="width: 100%; max-height: 420px; object-fit: cover; border-radius: 8px; margin-top: 10px; display: block;" loading="lazy">`
+      ? `<img src="${escapeHtml(a.image_url)}" alt="${escapeHtml(a.title || 'Imagem do comunicado')}" style="width: 100%; max-height: 420px; object-fit: contain; border-radius: 8px; margin-top: 10px; display: block; background: rgba(0, 0, 0, 0.25);" loading="lazy">`
       : '';
 
     return `
