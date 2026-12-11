@@ -363,10 +363,11 @@
               <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;">
                 <img id="profileAvatarPreview" class="hidden" alt="Foto do perfil" style="width:72px;height:72px;object-fit:cover;border-radius:50%;flex-shrink:0;">
                 <div id="profileAvatarFallback" class="avatar" style="width:72px;height:72px;flex-shrink:0;">FT</div>
-                <label style="margin-bottom:0;flex:1;">
-                  Alterar foto do perfil (rosto)
-                  <input id="pAvatarInput" type="file" accept="image/*">
-                </label>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex:1;">
+                  <span style="margin-bottom:0;">Alterar foto do perfil (rosto)</span>
+                  <label for="pAvatarInput" class="btn-escolher-foto">Escolher foto</label>
+                  <input id="pAvatarInput" type="file" accept="image/*" class="input-foto-oculto">
+                </div>
               </div>
               <label>Nome completo<input id="pName" required></label>
               <label>Data de nascimento<input id="pBirth" type="date"></label>
