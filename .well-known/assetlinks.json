@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "com.teamfagnertateisi.app",
+        "sha256_cert_fingerprints": ["BE:90:D9:43:B9:B0:FF:49:6B:3A:63:25:D0:B3:3A:D2:C4:F5:35:AC:7D:78:D7:85:E7:3C:AC:FE:9E:E7:56:CD"]
+      }
+    }]
