@@ -584,7 +584,9 @@
             <form id="announcementForm" class="auth-form">
               <label>Título<input id="announcementTitle" required></label>
               <label>Comunicado<textarea id="announcementBody" required></textarea></label>
+              <label>Imagem (opcional)<input id="announcementImageInput" type="file" accept="image/*"></label>
               <button class="primary" type="submit">Publicar comunicado</button>
+              <div id="announcementMessage" class="message" role="status"></div>
             </form>
             <form id="pollForm" class="auth-form hidden">
               <label>Título da enquete<input id="pollTitle" required></label>

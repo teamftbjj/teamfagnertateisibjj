@@ -1459,11 +1459,16 @@ async function carregarComunicados() {
       </div>
     ` : '';
 
+    const imagemHtml = a.image_url
+      ? `<img src="${escapeHtml(a.image_url)}" alt="${escapeHtml(a.title || 'Imagem do comunicado')}" style="width: 100%; max-height: 420px; object-fit: cover; border-radius: 8px; margin-top: 10px; display: block;" loading="lazy">`
+      : '';
+
     return `
       <article class="announcement-card">
         <span class="badge">${escapeHtml(a.kind || 'Comunicado')}</span>
         <h3>${escapeHtml(a.title)}</h3>
         <p>${escapeHtml(a.body)}</p>
+        ${imagemHtml}
         <small>${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
         ${botoesAdmin}
       </article>
@@ -1522,16 +1527,69 @@ if (announcementFormEl) {
     const { data: { session } } = await client.auth.getSession();
     if (!session) return;
 
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    const textoOriginalBtn = btnSubmit ? btnSubmit.textContent : 'Publicar comunicado';
+    if (btnSubmit) {
+      btnSubmit.disabled = true;
+      btnSubmit.textContent = 'Publicando...';
+    }
+
+    const restaurarBotao = () => {
+      if (btnSubmit) {
+        btnSubmit.disabled = false;
+        btnSubmit.textContent = textoOriginalBtn;
+      }
+    };
+
     const title = document.getElementById('announcementTitle').value;
     const body = document.getElementById('announcementBody').value;
     const kind = document.getElementById('aType') ? document.getElementById('aType').value : 'Comunicado';
 
-    const { error } = await client.from('announcements').insert([{ title, body, kind, created_by: session.user.id }]);
+    let imageUrl = null;
+    const imageInput = document.getElementById('announcementImageInput');
+    const imageFile = imageInput?.files?.[0] || null;
+
+    if (imageFile) {
+      const ext = (imageFile.name.split('.').pop() || 'jpg').toLowerCase();
+      const filePath = `${session.user.id}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+
+      const { error: uploadError } = await client.storage
+        .from('announcements')
+        .upload(filePath, imageFile, {
+          upsert: false,
+          contentType: imageFile.type || 'image/jpeg'
+        });
+
+      if (uploadError) {
+        console.error('Erro upload imagem comunicado:', uploadError);
+        mostrarMensagem('announcementMessage', 'Erro ao enviar a imagem: ' + uploadError.message, 'error');
+        restaurarBotao();
+        return;
+      }
+
+      const { data: publicUrlData } = client.storage
+        .from('announcements')
+        .getPublicUrl(filePath);
+
+      imageUrl = publicUrlData?.publicUrl || null;
+    }
+
+    const { error } = await client.from('announcements').insert([{
+      title,
+      body,
+      kind,
+      image_url: imageUrl,
+      created_by: session.user.id
+    }]);
+
+    restaurarBotao();
+
     if (error) {
       mostrarMensagem('announcementMessage', error.message, 'error');
     } else {
       mostrarMensagem('announcementMessage', 'Comunicado publicado com sucesso!', 'success');
       announcementFormEl.reset();
+      if (imageInput) imageInput.value = '';
       carregarComunicados();
     }
   });
