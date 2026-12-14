@@ -341,6 +341,16 @@
             <h2>Avisos da sua mensalidade</h2>
             <div id="myPaymentNoticesContainer"></div>
           </div>
+
+          <!-- Destaque de Subida de Faixa / Novas Graduações -->
+          <div id="beltPromotionsPanel" class="panel" style="margin-bottom:14px; border-color: rgba(212,175,55,0.45); background: linear-gradient(135deg, rgba(212,175,55,0.08), rgba(255,255,255,0.02));">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+              <h2 style="margin:0; color:#d4af37;">🥋 Novas Graduações — Subida de Faixa</h2>
+              <span class="muted small">Destaque da equipe</span>
+            </div>
+            <div id="beltPromotionsContainer"><div class="empty">Nenhuma subida de faixa registrada recentemente.</div></div>
+          </div>
+
           <div class="panel" style="margin-bottom:14px;">
             <h2>Comunicados</h2>
             <div id="announcements"><div class="empty">Carregando comunicados...</div></div>
@@ -349,9 +359,55 @@
             <h2>Aniversariantes do mês</h2>
             <div id="birthdaysContainer"></div>
           </div>
-          <div class="panel">
+          <div class="panel" style="margin-bottom:14px;">
             <h2>Enquetes e eventos</h2>
             <div id="pollsContainer"></div>
+          </div>
+          <div class="panel" style="margin-bottom:14px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+              <div>
+                <h2 style="margin: 0;">Mural da Equipe & Parceiros de Drill</h2>
+                <p class="muted small" style="margin: 4px 0 0 0;">Compartilhe conquistas, treinos, recados, marque colegas e combine drill.</p>
+              </div>
+              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                <button type="button" class="primary mural-filter-btn" data-mural-filter="all" style="padding: 6px 12px; font-size: 0.85rem;">Tudo</button>
+                <button type="button" class="ghost mural-filter-btn" data-mural-filter="conquista" style="padding: 6px 12px; font-size: 0.85rem;">Conquistas</button>
+                <button type="button" class="ghost mural-filter-btn" data-mural-filter="drill" style="padding: 6px 12px; font-size: 0.85rem;">Drill</button>
+                <button type="button" class="ghost mural-filter-btn" data-mural-filter="recado" style="padding: 6px 12px; font-size: 0.85rem;">Recados</button>
+              </div>
+            </div>
+
+            <form id="studentPostForm" class="auth-form" style="background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+              <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;">
+                <label>Tipo de postagem
+                  <select id="postTypeInput" required>
+                    <option value="conquista">Conquista / Treino</option>
+                    <option value="drill">Parceiro de Drill</option>
+                    <option value="recado">Recado / Marcar colega</option>
+                  </select>
+                </label>
+                <label>Marcar aluno / colega (opcional)
+                  <select id="postMentionUserId">
+                    <option value="">Ninguém marcado</option>
+                  </select>
+                </label>
+                <label>Foco / Posição (opcional)
+                  <input id="postFocusTagInput" maxlength="60" placeholder="Ex: Passagem de guarda, Campeonato">
+                </label>
+              </div>
+              <label>Título ou resumo curto *
+                <input id="postTitleInput" maxlength="120" required placeholder="Ex: Recado para treino / Drill de raspagem 18h">
+              </label>
+              <label>Recado ou observação (opcional)
+                <input id="postNoteInput" maxlength="240" placeholder="Escreva um recado, detalhes curtos, turno ou ritmo...">
+              </label>
+              <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px;">
+                <button type="submit" class="primary" style="padding: 8px 14px; font-size: 0.88rem;">Publicar no mural</button>
+                <div id="studentPostMessage" class="message" role="status"></div>
+              </div>
+            </form>
+
+            <div id="studentPostsFeed"><div class="empty">Carregando mural da equipe...</div></div>
           </div>
         </section>
 

@@ -1186,9 +1186,12 @@ async function verificarSessao() {
     carregarPerfil(session.user.id);
     sincronizarUsuarioOneSignal(session.user.id);
     carregarMeusAvisosFinanceiros(session.user.id);
+    carregarSubidasDeFaixa();
     carregarComunicados();
     carregarEnquetes();
     carregarAniversariantesDoMes();
+    carregarOpcoesMarcacaoMural();
+    carregarMuralPostagens();
   } else {
     document.getElementById('authView')?.classList.remove('hidden');
     document.getElementById('appView')?.classList.add('hidden');
@@ -1233,9 +1236,91 @@ window.marcarAvisoComoLido = async function(noticeId) {
   carregarMeusAvisosFinanceiros(session.user.id);
 };
 
+// ==========================================
+// SUBIDA DE FAIXA EM DESTAQUE (BELT_PROMOTIONS)
+// ==========================================
+async function registrarSubidaDeFaixaSeHouveMudanca({ userId, studentName, oldBelt, newBelt, oldDegree, newDegree }) {
+  if (!userId) return;
+  const faixaAntiga = normalizarFaixa(oldBelt || 'Branca');
+  const faixaNova = normalizarFaixa(newBelt || 'Branca');
+  const grauAntigo = parseInt(oldDegree, 10) || 0;
+  const grauNovo = parseInt(newDegree, 10) || 0;
+
+  const mudouFaixa = faixaAntiga !== faixaNova;
+  const mudouGrau = grauAntigo !== grauNovo;
+  if (!mudouFaixa && !mudouGrau) return;
+
+  try {
+    const { error } = await client.from('belt_promotions').insert([{
+      user_id: userId,
+      student_name: studentName || 'Atleta',
+      from_belt: faixaAntiga,
+      to_belt: faixaNova,
+      degree: grauNovo,
+      promoted_at: new Date().toISOString()
+    }]);
+
+    if (error) {
+      console.warn('Aviso ao registrar subida de faixa em belt_promotions:', error.message);
+    } else {
+      await carregarSubidasDeFaixa();
+    }
+  } catch (err) {
+    console.warn('Aviso inesperado ao registrar subida de faixa:', err);
+  }
+}
+
+async function carregarSubidasDeFaixa() {
+  const container = document.getElementById('beltPromotionsContainer');
+  if (!container) return;
+
+  const { data, error } = await client
+    .from('belt_promotions')
+    .select('*')
+    .order('promoted_at', { ascending: false })
+    .limit(8);
+
+  if (error) {
+    console.warn('Aviso ao carregar belt_promotions:', error.message);
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    container.innerHTML = '<div class="empty">Nenhuma subida de faixa registrada recentemente.</div>';
+    return;
+  }
+
+  container.innerHTML = data.map((promo) => {
+    const faixaOrigem = normalizarFaixa(promo.from_belt || 'Branca');
+    const faixaDestino = normalizarFaixa(promo.to_belt || 'Branca');
+    const grau = parseInt(promo.degree, 10) || 0;
+    const dataFmt = promo.promoted_at
+      ? new Date(promo.promoted_at).toLocaleDateString('pt-BR')
+      : (promo.created_at ? new Date(promo.created_at).toLocaleDateString('pt-BR') : '');
+
+    return `
+      <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(212,175,55,0.28); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <strong style="color: #fff;">${escapeHtml(promo.student_name || 'Atleta')}</strong>
+          <small class="muted">${escapeHtml(dataFmt)}</small>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 0.85rem;">
+          ${renderizarFaixaComListras(faixaOrigem)}
+          <span style="color: #d4af37; font-weight: 700;">→</span>
+          ${renderizarFaixaComListras(faixaDestino)}
+          <span class="badge">${grau}º grau</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+let perfilAtualCache = null;
+
 async function carregarPerfil(userId) {
   const { data, error } = await client.from('profiles').select('*').eq('id', userId).single();
   if (data) {
+    perfilAtualCache = data;
     const welcomeEl = document.getElementById('welcomeName');
     if (welcomeEl && data.full_name) {
       welcomeEl.textContent = data.full_name.split(' ')[0];
@@ -1384,17 +1469,20 @@ if (profileFormEl) {
     }
 
     const has_health_issue = document.getElementById('pHealthIssue')?.value === 'true';
+    const faixaNova = normalizarFaixa(document.getElementById('pBelt')?.value || 'Branca');
+    const grauNovo = parseInt(document.getElementById('pDegree')?.value, 10) || 0;
+    const nomeNovo = document.getElementById('pName')?.value || '';
 
     const updates = {
-      full_name: document.getElementById('pName')?.value || '',
+      full_name: nomeNovo,
       birth_date: document.getElementById('pBirth')?.value || null,
       phone: document.getElementById('pPhone')?.value || null,
       city: document.getElementById('pCity')?.value || null,
       sex: document.getElementById('pSex')?.value || null,
       guardian_name: document.getElementById('pGuardianName')?.value || null,
       guardian_phone: document.getElementById('pGuardianPhone')?.value || null,
-      belt: normalizarFaixa(document.getElementById('pBelt')?.value || 'Branca'),
-      degree: parseInt(document.getElementById('pDegree')?.value, 10) || 0,
+      belt: faixaNova,
+      degree: grauNovo,
       weight: parseFloat(document.getElementById('pWeight')?.value) || null,
       weight_category: document.getElementById('pCategory')?.value || null,
       has_health_issue,
@@ -1409,6 +1497,9 @@ if (profileFormEl) {
     if (novaAvatarUrl) updates.avatar_url = novaAvatarUrl;
     if (novaTermoUrl) updates.termo_assinado_url = novaTermoUrl;
 
+    const faixaAnterior = perfilAtualCache?.belt;
+    const grauAnterior = perfilAtualCache?.degree;
+
     const { error } = await client
       .from('profiles')
       .update(updates)
@@ -1420,6 +1511,14 @@ if (profileFormEl) {
       console.error('Erro update profiles:', error);
       mostrarMensagem('profileMessage', 'Erro ao salvar perfil: ' + error.message, 'error');
     } else {
+      await registrarSubidaDeFaixaSeHouveMudanca({
+        userId: session.user.id,
+        studentName: nomeNovo || perfilAtualCache?.full_name || 'Atleta',
+        oldBelt: faixaAnterior,
+        newBelt: faixaNova,
+        oldDegree: grauAnterior,
+        newDegree: grauNovo
+      });
       mostrarMensagem('profileMessage', 'Perfil atualizado com sucesso!', 'success');
       if (fileInput) fileInput.value = '';
       if (termoInput) termoInput.value = '';
@@ -3129,12 +3228,15 @@ document.querySelectorAll('.finance-filter-btn').forEach(btn => {
   });
 });
 
+let alunoEdicaoCache = null;
+
 window.abrirModalEdicao = async function(userId) {
   const { data, error } = await client.from('profiles').select('*').eq('id', userId).single();
   if (error || !data) {
     alert('Erro ao carregar dados do aluno.');
     return;
   }
+  alunoEdicaoCache = data;
 
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -3205,7 +3307,7 @@ window.abrirModalEdicao = async function(userId) {
 
       if (data.termo_assinado_url) {
         minorDocsContent.innerHTML = `
-          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px;">
+          <div style="display: flex; flex-wrap: gap: 8px; align-items: center; margin-top: 6px;">
             <a href="${escapeHtml(data.termo_assinado_url)}" target="_blank" rel="noopener noreferrer" download style="background: #d4af37; color: #000; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 0.82rem;">
               ⬇️ Baixar termo enviado
             </a>
@@ -3248,17 +3350,20 @@ if (adminEditForm) {
     e.preventDefault();
     const userId = document.getElementById('editUserId')?.value;
     const has_health_issue = document.getElementById('editHealthIssue')?.value === 'true';
+    const faixaNova = normalizarFaixa(document.getElementById('editBelt')?.value || 'Branca');
+    const grauNovo = parseInt(document.getElementById('editDegree')?.value) || 0;
+    const nomeNovo = document.getElementById('editName')?.value || '';
 
     const updates = {
-      full_name: document.getElementById('editName')?.value || '',
+      full_name: nomeNovo,
       phone: document.getElementById('editPhone')?.value || null,
       city: document.getElementById('editCity')?.value || null,
       birth_date: document.getElementById('editBirth')?.value || null,
       sex: document.getElementById('editSex')?.value || null,
       guardian_name: document.getElementById('editGuardianName')?.value || null,
       guardian_phone: document.getElementById('editGuardianPhone')?.value || null,
-      belt: normalizarFaixa(document.getElementById('editBelt')?.value || 'Branca'),
-      degree: parseInt(document.getElementById('editDegree')?.value) || 0,
+      belt: faixaNova,
+      degree: grauNovo,
       weight: parseFloat(document.getElementById('editWeight')?.value) || null,
       weight_category: document.getElementById('editCategory')?.value || null,
       has_health_issue,
@@ -3272,12 +3377,23 @@ if (adminEditForm) {
     const editStateVal = document.getElementById('editState')?.value;
     if (editStateVal !== undefined) updates.state = editStateVal || null;
 
+    const faixaAnterior = alunoEdicaoCache?.belt;
+    const grauAnterior = alunoEdicaoCache?.degree;
+
     const { error } = await client.from('profiles').update(updates).eq('id', userId);
 
     if (error) {
       console.error("Detalhes do erro do Supabase:", error);
       mostrarMensagem('editModalMessage', error.message, 'error');
     } else {
+      await registrarSubidaDeFaixaSeHouveMudanca({
+        userId,
+        studentName: nomeNovo || alunoEdicaoCache?.full_name || 'Atleta',
+        oldBelt: faixaAnterior,
+        newBelt: faixaNova,
+        oldDegree: grauAnterior,
+        newDegree: grauNovo
+      });
       mostrarMensagem('editModalMessage', 'Dados do aluno atualizados com sucesso!', 'success');
 
       const idadeEdit = updates.birth_date ? calcularIdade(updates.birth_date) : null;
@@ -3500,9 +3616,10 @@ async function carregarCodigosConvite() {
           <span class="muted small" style="margin-left: 8px;">${tipoUso}${obs}</span>
           <div style="font-size: 0.78rem; margin-top: 2px;">${statusBadge}</div>
         </div>
-        <div style="display: flex; gap: 6px;">
+        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
           <button type="button" onclick="copiarCodigoConvite('${escapeHtml(item.code)}')" style="background: rgba(255,255,255,0.12); color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">📋 Copiar</button>
-          ${item.is_active ? `<button type="button" onclick="desativarCodigoConvite('${item.id}')" style="background: #e74c3c; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">Desativar</button>` : ''}
+          ${item.is_active ? `<button type="button" onclick="desativarCodigoConvite('${item.id}')" style="background: #f39c12; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">Desativar</button>` : ''}
+          <button type="button" onclick="excluirCodigoConvite('${item.id}')" style="background: #e74c3c; color: #fff; border: none; padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
         </div>
       </div>
     `;
@@ -3521,6 +3638,29 @@ window.desativarCodigoConvite = async function(id) {
     mostrarMensagem('inviteCodeMessage', 'Erro ao desativar: ' + error.message, 'error');
     return;
   }
+  carregarCodigosConvite();
+};
+
+window.excluirCodigoConvite = async function(id) {
+  if (!confirm('Tem certeza de que deseja excluir permanentemente este código de convite?')) return;
+
+  const { data, error } = await client
+    .from('invite_codes')
+    .delete()
+    .eq('id', id)
+    .select();
+
+  if (error) {
+    mostrarMensagem('inviteCodeMessage', 'Erro ao excluir código: ' + error.message, 'error');
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    mostrarMensagem('inviteCodeMessage', 'Nenhum código excluído. Verifique a permissão de DELETE (RLS) no Supabase.', 'error');
+    return;
+  }
+
+  mostrarMensagem('inviteCodeMessage', 'Código excluído com sucesso!', 'success');
   carregarCodigosConvite();
 };
 
@@ -3668,3 +3808,304 @@ async function sincronizarUsuarioOneSignal(userId) {
     }
   });
 }
+
+// ==========================================
+// MURAL INTERATIVO (STUDENT_POSTS, REAÇÕES E COMENTÁRIOS)
+// ==========================================
+let filtroMuralAtual = 'all';
+
+const ROTULOS_TIPO_POST = {
+  conquista: 'Conquista / Treino',
+  drill: 'Parceiro de Drill',
+  recado: 'Recado / Marcar colega'
+};
+
+async function carregarOpcoesMarcacaoMural() {
+  const selectMention = document.getElementById('postMentionUserId');
+  if (!selectMention) return;
+
+  const valorAtual = selectMention.value;
+  const { data, error } = await client
+    .from('profiles')
+    .select('id, full_name, belt')
+    .neq('is_active', false)
+    .order('full_name', { ascending: true });
+
+  if (error || !data) return;
+
+  selectMention.innerHTML = '<option value="">Ninguém marcado</option>';
+  data.forEach((aluno) => {
+    const opt = document.createElement('option');
+    opt.value = aluno.id;
+    const faixaTxt = aluno.belt ? ` (${normalizarFaixa(aluno.belt)})` : '';
+    opt.textContent = `${aluno.full_name || 'Atleta'}${faixaTxt}`;
+    selectMention.appendChild(opt);
+  });
+
+  if (valorAtual) {
+    selectMention.value = valorAtual;
+  }
+}
+
+window.toggleMuralReaction = async function(postId, reactionType) {
+  if (!postId || !reactionType) return;
+
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) {
+    alert('Você precisa estar logado para reagir às postagens.');
+    return;
+  }
+
+  const userId = session.user.id;
+  const { data: existente, error: errBusca } = await client
+    .from('student_post_reactions')
+    .select('id')
+    .eq('post_id', postId)
+    .eq('user_id', userId)
+    .eq('reaction', reactionType)
+    .maybeSingle();
+
+  if (errBusca) {
+    console.warn('Erro ao verificar reação:', errBusca.message);
+    return;
+  }
+
+  if (existente) {
+    const { error: errDel } = await client
+      .from('student_post_reactions')
+      .delete()
+      .eq('id', existente.id);
+    if (errDel) {
+      mostrarMensagem('studentPostMessage', 'Erro ao remover reação: ' + errDel.message, 'error');
+      return;
+    }
+  } else {
+    const { error: errIns } = await client
+      .from('student_post_reactions')
+      .insert([{ post_id: postId, user_id: userId, reaction: reactionType }]);
+    if (errIns) {
+      mostrarMensagem('studentPostMessage', 'Erro ao registrar reação: ' + errIns.message, 'error');
+      return;
+    }
+  }
+
+  await carregarMuralPostagens();
+};
+
+window.adicionarComentarioPostagem = async function(postId, inputId) {
+  if (!postId) return;
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) {
+    alert('Você precisa estar logado para comentar.');
+    return;
+  }
+
+  const inputEl = document.getElementById(inputId);
+  const texto = (inputEl?.value || '').trim();
+  if (!texto) return;
+
+  const autorNome = perfilAtualCache?.full_name || session.user.email || 'Atleta';
+
+  const { error } = await client
+    .from('student_post_comments')
+    .insert([{
+      post_id: postId,
+      user_id: session.user.id,
+      author_name: autorNome,
+      comment_text: texto
+    }]);
+
+  if (error) {
+    mostrarMensagem('studentPostMessage', 'Erro ao enviar comentário: ' + error.message, 'error');
+    return;
+  }
+
+  if (inputEl) inputEl.value = '';
+  await carregarMuralPostagens();
+};
+
+async function carregarMuralPostagens() {
+  const feedEl = document.getElementById('studentPostsFeed');
+  if (!feedEl) return;
+
+  const { data: { session } } = await client.auth.getSession();
+  const currentUserId = session?.user?.id || null;
+
+  let query = client
+    .from('student_posts')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (filtroMuralAtual && filtroMuralAtual !== 'all') {
+    query = query.eq('post_type', filtroMuralAtual);
+  }
+
+  const { data: posts, error } = await query;
+
+  if (error) {
+    console.warn('Aviso ao carregar student_posts:', error.message);
+    feedEl.innerHTML = '<div class="empty">Nenhuma postagem no mural no momento.</div>';
+    return;
+  }
+
+  if (!posts || posts.length === 0) {
+    feedEl.innerHTML = '<div class="empty">Nenhuma postagem encontrada para este filtro.</div>';
+    return;
+  }
+
+  const postIds = posts.map(p => p.id);
+  const [resReacoes, resComentarios] = await Promise.all([
+    client.from('student_post_reactions').select('*').in('post_id', postIds),
+    client.from('student_post_comments').select('*').in('post_id', postIds).order('created_at', { ascending: true })
+  ]);
+
+  const reacoesPorPost = new Map();
+  (resReacoes.data || []).forEach((r) => {
+    const key = String(r.post_id);
+    if (!reacoesPorPost.has(key)) reacoesPorPost.set(key, []);
+    reacoesPorPost.get(key).push(r);
+  });
+
+  const comentariosPorPost = new Map();
+  (resComentarios.data || []).forEach((c) => {
+    const key = String(c.post_id);
+    if (!comentariosPorPost.has(key)) comentariosPorPost.set(key, []);
+    comentariosPorPost.get(key).push(c);
+  });
+
+  feedEl.innerHTML = posts.map((post) => {
+    const listaReacoes = reacoesPorPost.get(String(post.id)) || [];
+    const listaComentarios = comentariosPorPost.get(String(post.id)) || [];
+
+    const ossList = listaReacoes.filter(r => r.reaction === 'oss');
+    const clapList = listaReacoes.filter(r => r.reaction === 'clap');
+    const fireList = listaReacoes.filter(r => r.reaction === 'fire');
+
+    const ossActive = currentUserId ? ossList.some(r => String(r.user_id) === String(currentUserId)) : false;
+    const clapActive = currentUserId ? clapList.some(r => String(r.user_id) === String(currentUserId)) : false;
+    const fireActive = currentUserId ? fireList.some(r => String(r.user_id) === String(currentUserId)) : false;
+
+    const tipoLabel = ROTULOS_TIPO_POST[post.post_type] || post.post_type || 'Postagem';
+    const autorNome = post.author_name || 'Atleta';
+    const autorFaixa = post.author_belt ? normalizarFaixa(post.author_belt) : '';
+    const dataFmt = post.created_at ? new Date(post.created_at).toLocaleDateString('pt-BR') : '';
+    const comentarioInputId = `commentInput_${post.id}`;
+
+    const mencaoHtml = post.mentioned_user_name
+      ? `<span class="badge" style="background: rgba(212,175,55,0.18); color: #d4af37;">@${escapeHtml(post.mentioned_user_name)}</span>`
+      : '';
+
+    const focoHtml = post.focus_tag
+      ? `<span class="badge">#${escapeHtml(post.focus_tag)}</span>`
+      : '';
+
+    const comentariosHtml = listaComentarios.map((c) => `
+      <div style="background: rgba(255,255,255,0.03); border-left: 2px solid rgba(212,175,55,0.45); padding: 6px 10px; border-radius: 4px; margin-top: 6px; font-size: 0.84rem;">
+        <strong>${escapeHtml(c.author_name || 'Atleta')}</strong>: ${escapeHtml(c.comment_text || '')}
+        <span class="muted small" style="margin-left: 6px;">${c.created_at ? new Date(c.created_at).toLocaleDateString('pt-BR') : ''}</span>
+      </div>
+    `).join('');
+
+    return `
+      <article class="announcement-card" data-post-id="${escapeHtml(post.id)}" style="margin-bottom: 12px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+            <span class="badge">${escapeHtml(tipoLabel)}</span>
+            ${mencaoHtml}
+            ${focoHtml}
+          </div>
+          <small>${escapeHtml(dataFmt)}</small>
+        </div>
+        <h3 style="margin-top: 8px;">${escapeHtml(post.title || 'Postagem')}</h3>
+        ${post.note ? `<p>${escapeHtml(post.note)}</p>` : ''}
+        <div class="muted small" style="margin-top: 6px;">
+          <strong>${escapeHtml(autorNome)}</strong>${autorFaixa ? ` • ${escapeHtml(autorFaixa)}` : ''}
+        </div>
+        <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px;">
+          <button type="button" onclick="toggleMuralReaction('${escapeHtml(post.id)}', 'oss')" style="padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; color: #fff; border: 1px solid ${ossActive ? '#d4af37' : 'rgba(255,255,255,0.16)'}; background: ${ossActive ? 'rgba(212, 175, 55, 0.2)' : 'rgba(255,255,255,0.05)'};">
+            🥋 Oss <strong>${ossList.length}</strong>
+          </button>
+          <button type="button" onclick="toggleMuralReaction('${escapeHtml(post.id)}', 'clap')" style="padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; color: #fff; border: 1px solid ${clapActive ? '#d4af37' : 'rgba(255,255,255,0.16)'}; background: ${clapActive ? 'rgba(212, 175, 55, 0.2)' : 'rgba(255,255,255,0.05)'};">
+            👏 <strong>${clapList.length}</strong>
+          </button>
+          <button type="button" onclick="toggleMuralReaction('${escapeHtml(post.id)}', 'fire')" style="padding: 5px 10px; border-radius: 6px; cursor: pointer; font-size: 0.85rem; color: #fff; border: 1px solid ${fireActive ? '#d4af37' : 'rgba(255,255,255,0.16)'}; background: ${fireActive ? 'rgba(212, 175, 55, 0.2)' : 'rgba(255,255,255,0.05)'};">
+            🔥 <strong>${fireList.length}</strong>
+          </button>
+        </div>
+
+        <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.08);">
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <input id="${escapeHtml(comentarioInputId)}" type="text" maxlength="200" placeholder="Escrever recado ou comentário..." style="flex: 1; padding: 6px 10px; border-radius: 6px; font-size: 0.84rem;">
+            <button type="button" class="ghost" onclick="adicionarComentarioPostagem('${escapeHtml(post.id)}', '${escapeHtml(comentarioInputId)}')" style="padding: 6px 12px; font-size: 0.82rem;">Comentar</button>
+          </div>
+          ${comentariosHtml}
+        </div>
+      </article>
+    `;
+  }).join('');
+}
+
+const studentPostFormEl = document.getElementById('studentPostForm');
+if (studentPostFormEl) {
+  studentPostFormEl.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) {
+      mostrarMensagem('studentPostMessage', 'Você precisa estar logado para publicar.', 'error');
+      return;
+    }
+
+    const post_type = document.getElementById('postTypeInput')?.value || 'conquista';
+    const mentionedSelect = document.getElementById('postMentionUserId');
+    const mentioned_user_id = mentionedSelect?.value || null;
+    const mentioned_user_name = mentioned_user_id
+      ? (mentionedSelect?.selectedOptions?.[0]?.textContent || '').replace(/\s*\([^)]*\)\s*$/, '').trim() || null
+      : null;
+    const focus_tag = (document.getElementById('postFocusTagInput')?.value || '').trim() || null;
+    const title = (document.getElementById('postTitleInput')?.value || '').trim();
+    const note = (document.getElementById('postNoteInput')?.value || '').trim() || null;
+
+    if (!title) {
+      mostrarMensagem('studentPostMessage', 'Preencha o título ou resumo curto da postagem.', 'error');
+      return;
+    }
+
+    const author_name = perfilAtualCache?.full_name || session.user.email || 'Atleta';
+    const author_belt = perfilAtualCache?.belt ? normalizarFaixa(perfilAtualCache.belt) : null;
+
+    const { error } = await client.from('student_posts').insert([{
+      user_id: session.user.id,
+      author_name,
+      author_belt,
+      post_type,
+      mentioned_user_id,
+      mentioned_user_name,
+      focus_tag,
+      title,
+      note
+    }]);
+
+    if (error) {
+      mostrarMensagem('studentPostMessage', 'Erro ao publicar no mural: ' + error.message, 'error');
+      return;
+    }
+
+    studentPostFormEl.reset();
+    mostrarMensagem('studentPostMessage', 'Publicado no mural com sucesso!', 'success');
+    await carregarOpcoesMarcacaoMural();
+    await carregarMuralPostagens();
+  });
+}
+
+document.querySelectorAll('.mural-filter-btn').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    document.querySelectorAll('.mural-filter-btn').forEach((b) => {
+      b.classList.remove('primary');
+      b.classList.add('ghost');
+    });
+    btn.classList.remove('ghost');
+    btn.classList.add('primary');
+    filtroMuralAtual = btn.dataset.muralFilter || 'all';
+    await carregarMuralPostagens();
+  });
+});
