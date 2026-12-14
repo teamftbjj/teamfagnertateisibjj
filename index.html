@@ -377,7 +377,9 @@
               </div>
             </div>
 
-            <form id="studentPostForm" class="auth-form" style="background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-bottom: 14px;">
+            <div id="studentPostsFeed" style="margin-bottom: 14px;"><div class="empty">Carregando mural da equipe...</div></div>
+
+            <form id="studentPostForm" class="auth-form" style="background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 14px;">
               <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px;">
                 <label>Tipo de postagem
                   <select id="postTypeInput" required>
@@ -406,8 +408,6 @@
                 <div id="studentPostMessage" class="message" role="status"></div>
               </div>
             </form>
-
-            <div id="studentPostsFeed"><div class="empty">Carregando mural da equipe...</div></div>
           </div>
         </section>
 

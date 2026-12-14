@@ -1183,7 +1183,7 @@ async function verificarSessao() {
     document.getElementById('authView')?.classList.add('hidden');
     document.getElementById('appView')?.classList.remove('hidden');
     document.getElementById('logoutBtn')?.classList.remove('hidden');
-    carregarPerfil(session.user.id);
+    await carregarPerfil(session.user.id);
     sincronizarUsuarioOneSignal(session.user.id);
     carregarMeusAvisosFinanceiros(session.user.id);
     carregarSubidasDeFaixa();
@@ -1270,9 +1270,42 @@ async function registrarSubidaDeFaixaSeHouveMudanca({ userId, studentName, oldBe
   }
 }
 
+window.excluirSubidaDeFaixa = async function(promotionId) {
+  if (!promotionId) return;
+
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) {
+    alert('Você precisa estar logado para excluir uma graduação.');
+    return;
+  }
+
+  if (!confirm('Deseja realmente excluir este registro de subida de faixa?')) return;
+
+  const { data: removidos, error } = await client
+    .from('belt_promotions')
+    .delete()
+    .eq('id', promotionId)
+    .select();
+
+  if (error) {
+    alert('Erro ao excluir subida de faixa: ' + error.message);
+    return;
+  }
+
+  if (!removidos || removidos.length === 0) {
+    alert('Não foi possível excluir o registro. Verifique as permissões (RLS) de DELETE na tabela belt_promotions.');
+    return;
+  }
+
+  await carregarSubidasDeFaixa();
+};
+
 async function carregarSubidasDeFaixa() {
   const container = document.getElementById('beltPromotionsContainer');
   if (!container) return;
+
+  const { data: { session } } = await client.auth.getSession();
+  const currentUserId = session?.user?.id || null;
 
   const { data, error } = await client
     .from('belt_promotions')
@@ -1298,11 +1331,23 @@ async function carregarSubidasDeFaixa() {
       ? new Date(promo.promoted_at).toLocaleDateString('pt-BR')
       : (promo.created_at ? new Date(promo.created_at).toLocaleDateString('pt-BR') : '');
 
+    const podeExcluir = Boolean(
+      currentUserId &&
+      ((perfilAtualCache && perfilAtualCache.role === 'admin') || String(promo.user_id) === String(currentUserId))
+    );
+
+    const botaoExcluirHtml = podeExcluir
+      ? `<button type="button" onclick="excluirSubidaDeFaixa('${escapeHtml(promo.id)}')" style="background: rgba(231, 76, 60, 0.18); color: #ff8a80; border: 1px solid rgba(231, 76, 60, 0.45); border-radius: 6px; padding: 2px 8px; font-size: 0.74rem; cursor: pointer;">🗑️ Excluir</button>`
+      : '';
+
     return `
       <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(212,175,55,0.28); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px;">
         <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
           <strong style="color: #fff;">${escapeHtml(promo.student_name || 'Atleta')}</strong>
-          <small class="muted">${escapeHtml(dataFmt)}</small>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <small class="muted">${escapeHtml(dataFmt)}</small>
+            ${botaoExcluirHtml}
+          </div>
         </div>
         <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; font-size: 0.85rem;">
           ${renderizarFaixaComListras(faixaOrigem)}
@@ -1824,7 +1869,12 @@ if (pollFormEl) {
 window.deletarEnquete = async function(id) {
   if (!confirm('Deseja realmente apagar esta enquete?')) return;
 
-  await client.from('poll_votes').delete().eq('poll_id', id);
+  const { error: errVotes } = await client.from('poll_votes').delete().eq('poll_id', id);
+  if (errVotes) {
+    alert('Erro ao remover votos da enquete: ' + errVotes.message);
+    return;
+  }
+
   const { data, error } = await client.from('polls').delete().eq('id', id).select();
 
   if (error) {
@@ -3539,7 +3589,13 @@ if (adminDeleteStudentBtn) {
     adminDeleteStudentBtn.disabled = true;
     adminDeleteStudentBtn.textContent = 'Excluindo...';
 
-    await client.from('poll_votes').delete().eq('user_id', userId);
+    const { error: errVotes } = await client.from('poll_votes').delete().eq('user_id', userId);
+    if (errVotes) {
+      adminDeleteStudentBtn.disabled = false;
+      adminDeleteStudentBtn.textContent = '🗑️ Excluir cadastro';
+      mostrarMensagem('adminDeleteStudentMessage', 'Erro ao remover votos do aluno: ' + errVotes.message, 'error');
+      return;
+    }
 
     const { data: deletedRows, error: deleteError } = await client
       .from('profiles')
@@ -3924,6 +3980,47 @@ window.adicionarComentarioPostagem = async function(postId, inputId) {
   await carregarMuralPostagens();
 };
 
+window.excluirPostagemMural = async function(postId) {
+  if (!postId) return;
+
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) {
+    alert('Você precisa estar logado para excluir uma publicação.');
+    return;
+  }
+
+  const podeExcluir = Boolean(
+    perfilAtualCache &&
+    (perfilAtualCache.role === 'admin' || String(perfilAtualCache.id) === String(session.user.id))
+  );
+
+  if (!podeExcluir) {
+    mostrarMensagem('studentPostMessage', 'Você não tem permissão para excluir esta publicação.', 'error');
+    return;
+  }
+
+  if (!confirm('Deseja realmente excluir esta publicação do mural?')) return;
+
+  const { data: removidos, error } = await client
+    .from('student_posts')
+    .delete()
+    .eq('id', postId)
+    .select();
+
+  if (error) {
+    mostrarMensagem('studentPostMessage', 'Erro ao excluir publicação: ' + error.message, 'error');
+    return;
+  }
+
+  if (!removidos || removidos.length === 0) {
+    mostrarMensagem('studentPostMessage', 'Não foi possível excluir. Verifique a política RLS de DELETE em student_posts.', 'error');
+    return;
+  }
+
+  mostrarMensagem('studentPostMessage', 'Publicação excluída com sucesso!', 'success');
+  await carregarMuralPostagens();
+};
+
 async function carregarMuralPostagens() {
   const feedEl = document.getElementById('studentPostsFeed');
   if (!feedEl) return;
@@ -3985,6 +4082,15 @@ async function carregarMuralPostagens() {
     const clapActive = currentUserId ? clapList.some(r => String(r.user_id) === String(currentUserId)) : false;
     const fireActive = currentUserId ? fireList.some(r => String(r.user_id) === String(currentUserId)) : false;
 
+    const podeExcluir = Boolean(
+      currentUserId &&
+      ((perfilAtualCache && perfilAtualCache.role === 'admin') || String(post.user_id) === String(currentUserId))
+    );
+
+    const botaoExcluirHtml = podeExcluir
+      ? `<button type="button" onclick="excluirPostagemMural('${escapeHtml(post.id)}')" style="background: rgba(231, 76, 60, 0.18); color: #ff8a80; border: 1px solid rgba(231, 76, 60, 0.45); border-radius: 6px; padding: 3px 8px; font-size: 0.76rem; cursor: pointer;">🗑️ Excluir</button>`
+      : '';
+
     const tipoLabel = ROTULOS_TIPO_POST[post.post_type] || post.post_type || 'Postagem';
     const autorNome = post.author_name || 'Atleta';
     const autorFaixa = post.author_belt ? normalizarFaixa(post.author_belt) : '';
@@ -4014,7 +4120,10 @@ async function carregarMuralPostagens() {
             ${mencaoHtml}
             ${focoHtml}
           </div>
-          <small>${escapeHtml(dataFmt)}</small>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <small>${escapeHtml(dataFmt)}</small>
+            ${botaoExcluirHtml}
+          </div>
         </div>
         <h3 style="margin-top: 8px;">${escapeHtml(post.title || 'Postagem')}</h3>
         ${post.note ? `<p>${escapeHtml(post.note)}</p>` : ''}
