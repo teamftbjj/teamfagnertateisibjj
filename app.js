@@ -1889,6 +1889,65 @@ async function carregarAlunos() {
     }
   }
 
+  const filterCityEl = document.getElementById('filterStudentCity');
+  const filterSexEl = document.getElementById('filterStudentSex');
+  const filterWeightCatEl = document.getElementById('filterStudentWeightCategory');
+  const filterAgeCatEl = document.getElementById('filterStudentAgeCategory');
+  const clearFiltersBtn = document.getElementById('clearStudentFiltersBtn');
+  const searchInput = document.getElementById('studentSearch');
+
+  if (filterCityEl) {
+    const cidadeSelecionada = filterCityEl.value;
+    const cidades = [...new Set(
+      data.map(s => String(s.city || '').trim()).filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    filterCityEl.innerHTML = '<option value="">Todas as cidades</option>';
+    cidades.forEach(cidade => {
+      const opt = document.createElement('option');
+      opt.value = cidade;
+      opt.textContent = cidade;
+      filterCityEl.appendChild(opt);
+    });
+    if (cidadeSelecionada && cidades.includes(cidadeSelecionada)) {
+      filterCityEl.value = cidadeSelecionada;
+    }
+  }
+
+  if (filterWeightCatEl) {
+    const pesoCatSelecionada = filterWeightCatEl.value;
+    const categoriasPeso = [...new Set(
+      data.map(s => String(s.weight_category || '').trim()).filter(Boolean)
+    )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+    filterWeightCatEl.innerHTML = '<option value="">Todas as categorias de peso</option>';
+    categoriasPeso.forEach(cat => {
+      const opt = document.createElement('option');
+      opt.value = cat;
+      opt.textContent = cat;
+      filterWeightCatEl.appendChild(opt);
+    });
+    if (pesoCatSelecionada && categoriasPeso.includes(pesoCatSelecionada)) {
+      filterWeightCatEl.value = pesoCatSelecionada;
+    }
+  }
+
+  function mapearGrupoCategoriaIdade(idadeNum) {
+    if (idadeNum === '' || idadeNum === null || idadeNum === undefined || isNaN(idadeNum)) return '';
+    if (idadeNum >= 4 && idadeNum <= 15) return 'Infantil';
+    if (idadeNum >= 16 && idadeNum <= 17) return 'Juvenil';
+    if (idadeNum >= 18 && idadeNum <= 29) return 'Adulto';
+    if (idadeNum >= 30) return 'Master';
+    return '';
+  }
+
+  function normalizarSexoFiltro(sexo) {
+    const val = String(sexo || '').trim();
+    if (val === 'M' || val.toLowerCase() === 'masculino') return 'Masculino';
+    if (val === 'F' || val.toLowerCase() === 'feminino') return 'Feminino';
+    return val;
+  }
+
   const studentCountEl = document.getElementById('studentCount');
   if (studentCountEl) {
     studentCountEl.textContent = `${data.length} alunos`;
@@ -1896,13 +1955,18 @@ async function carregarAlunos() {
 
   function renderTable(lista) {
     const colspanCount = 6;
+    const copiaLista = [...lista];
 
-    if (lista.length === 0) {
+    if (studentCountEl) {
+      studentCountEl.textContent = `${copiaLista.length} ${copiaLista.length === 1 ? 'aluno' : 'alunos'}`;
+    }
+
+    if (copiaLista.length === 0) {
       tbody.innerHTML = `<tr><td colspan="${colspanCount}">Nenhum aluno encontrado.</td></tr>`;
       return;
     }
 
-    lista.sort((a, b) => {
+    copiaLista.sort((a, b) => {
       const faixaNormA = normalizarFaixa(a.belt);
       const faixaNormB = normalizarFaixa(b.belt);
 
@@ -1910,18 +1974,26 @@ async function carregarAlunos() {
       const faixaB = ordemFaixas[faixaNormB] || 99;
       if (faixaA !== faixaB) return faixaA - faixaB;
 
-      const grauA = parseInt(a.degree) || 0;
-      const grauB = parseInt(b.degree) || 0;
+      const grauA = parseInt(a.degree, 10) || 0;
+      const grauB = parseInt(b.degree, 10) || 0;
       if (grauA !== grauB) return grauB - grauA;
 
-      return (a.full_name || '').localeCompare(b.full_name || '');
+      const nascA = a.birth_date ? new Date(a.birth_date + 'T00:00:00').getTime() : NaN;
+      const nascB = b.birth_date ? new Date(b.birth_date + 'T00:00:00').getTime() : NaN;
+      const validA = !isNaN(nascA);
+      const validB = !isNaN(nascB);
+      if (validA && validB && nascA !== nascB) return nascA - nascB;
+      if (validA && !validB) return -1;
+      if (!validA && validB) return 1;
+
+      return (a.full_name || '').localeCompare(b.full_name || '', 'pt-BR');
     });
 
-    tbody.innerHTML = lista.map(s => {
+    tbody.innerHTML = copiaLista.map(s => {
       const faixa = normalizarFaixa(s.belt);
       const bgColor = coresFaixas[faixa] || 'transparent';
       const idadeNum = s.birth_date ? calcularIdade(s.birth_date) : null;
-      const idade = idadeNum !== null ? idadeNum + ' anos' : '-';
+      const idade = idadeNum !== null && idadeNum !== '' ? idadeNum + ' anos' : '-';
       const pesoStr = s.weight ? s.weight + ' kg' : '-';
       const categoriaIdade = obterCategoriaIdade(idadeNum) || '-';
       const categoriaPeso = s.weight_category || '-';
@@ -1948,7 +2020,7 @@ async function carregarAlunos() {
         `;
       }
 
-      const ehMenor = idadeNum !== null && idadeNum < 18;
+      const ehMenor = idadeNum !== null && idadeNum !== '' && idadeNum < 18;
       const foneResp = s.guardian_phone || s.phone || '';
       const nomeAlunoSafe = (s.full_name || '').replace(/'/g, "\\'");
       const nomeRespSafe = (s.guardian_name || 'Responsável').replace(/'/g, "\\'");
@@ -1986,24 +2058,88 @@ async function carregarAlunos() {
     }).join('');
   }
 
-  renderTable(data);
+  function aplicarFiltrosAlunos() {
+    const termo = (searchInput?.value || '').trim().toLowerCase();
+    const cidadeFiltro = filterCityEl?.value || '';
+    const sexoFiltro = filterSexEl?.value || '';
+    const pesoCatFiltro = filterWeightCatEl?.value || '';
+    const idadeCatFiltro = filterAgeCatEl?.value || '';
 
-  const searchInput = document.getElementById('studentSearch');
-  if (searchInput) {
-    searchInput.oninput = (e) => {
-      const termo = e.target.value.toLowerCase();
-      const filtrados = data.filter(s => (s.full_name && s.full_name.toLowerCase().includes(termo)));
-      renderTable(filtrados);
+    const filtrados = data.filter(s => {
+      const nomeOk = !termo || (s.full_name && s.full_name.toLowerCase().includes(termo));
+      const cidadeOk = !cidadeFiltro || String(s.city || '').trim() === cidadeFiltro;
+      const sexoOk = !sexoFiltro || normalizarSexoFiltro(s.sex) === sexoFiltro;
+      const pesoCatOk = !pesoCatFiltro || String(s.weight_category || '').trim() === pesoCatFiltro;
+      const idadeNum = s.birth_date ? calcularIdade(s.birth_date) : null;
+      const idadeCatOk = !idadeCatFiltro || mapearGrupoCategoriaIdade(idadeNum) === idadeCatFiltro;
+
+      return nomeOk && cidadeOk && sexoOk && pesoCatOk && idadeCatOk;
+    });
+
+    renderTable(filtrados);
+  }
+
+  if (searchInput) searchInput.oninput = aplicarFiltrosAlunos;
+  if (filterCityEl) filterCityEl.onchange = aplicarFiltrosAlunos;
+  if (filterSexEl) filterSexEl.onchange = aplicarFiltrosAlunos;
+  if (filterWeightCatEl) filterWeightCatEl.onchange = aplicarFiltrosAlunos;
+  if (filterAgeCatEl) filterAgeCatEl.onchange = aplicarFiltrosAlunos;
+
+  if (clearFiltersBtn) {
+    clearFiltersBtn.onclick = () => {
+      if (searchInput) searchInput.value = '';
+      if (filterCityEl) filterCityEl.value = '';
+      if (filterSexEl) filterSexEl.value = '';
+      if (filterWeightCatEl) filterWeightCatEl.value = '';
+      if (filterAgeCatEl) filterAgeCatEl.value = '';
+      aplicarFiltrosAlunos();
     };
   }
+
+  aplicarFiltrosAlunos();
 }
 
 // ==========================================
-// FINANCEIRO — ALUNOS ATIVOS, ATRASO, ISENÇÕES E AVISOS
+// FINANCEIRO — MENSALIDADES, GRAUS & LOJA, DESPESAS E CAIXA
 // ==========================================
 let dadosFinanceiroCache = [];
+let receitasExtrasCache = [];
+let despesasCache = [];
 let filtroFinanceiroAtual = 'all';
+let subAbaFinanceiroAtual = 'monthly';
 let alunoFinanceiroSelecionado = null;
+
+const ROTULOS_CATEGORIA_EXTRA = {
+  grau: 'Cobrança de Grau',
+  kimono: 'Kimono',
+  rashguard: 'Rashguard',
+  camiseta: 'Camiseta',
+  bermuda: 'Bermuda',
+  exame_faixa: 'Exame de Faixa',
+  matricula: 'Matrícula / Adesão',
+  outros: 'Outros'
+};
+
+const ROTULOS_CATEGORIA_DESPESA = {
+  aluguel: 'Aluguel / Tatame',
+  agua_luz: 'Água / Luz / Limpeza',
+  material_treino: 'Material de Treino',
+  fornecedor_loja: 'Fornecedor (Kimono/Loja)',
+  federacao: 'Federação / Eventos',
+  outros: 'Outros'
+};
+
+const ROTULOS_FORMA_PGTO = {
+  pix: 'Pix',
+  dinheiro: 'Dinheiro',
+  cartao: 'Cartão',
+  transferencia: 'Transferência'
+};
+
+function formatarMoedaBRL(valor) {
+  const num = Number(valor) || 0;
+  return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
 
 function obterMesReferenciaPadrao() {
   const hoje = new Date();
@@ -2029,6 +2165,12 @@ function calcularInfoFinanceiraAluno(aluno, registroMes) {
   const pagoMes = registroMes?.status === 'paid';
   const alertasAtivos = aluno.late_fee_alerts_enabled !== false;
 
+  const feePadrao = Number(aluno.monthly_fee) || 0;
+  const valorPagoRegistrado = registroMes?.amount_paid !== null && registroMes?.amount_paid !== undefined && registroMes?.amount_paid !== ''
+    ? Number(registroMes.amount_paid)
+    : feePadrao;
+  const paymentMethod = registroMes?.payment_method || null;
+
   if (isentoGeral || isentoMes) {
     return {
       statusKey: 'exempt',
@@ -2038,6 +2180,9 @@ function calcularInfoFinanceiraAluno(aluno, registroMes) {
       dueDateFormatada,
       delayDays: 0,
       delayText: 'Sem cobrança',
+      expectedAmount: 0,
+      paidAmount: 0,
+      paymentMethod,
       paidAt: registroMes?.paid_at || null,
       lastRemindedAt: registroMes?.last_reminded_at || null,
       isentoGeral,
@@ -2055,7 +2200,10 @@ function calcularInfoFinanceiraAluno(aluno, registroMes) {
       dueDay,
       dueDateFormatada,
       delayDays: 0,
-      delayText: 'Em dia',
+      delayText: paymentMethod ? `Pago (${ROTULOS_FORMA_PGTO[paymentMethod] || paymentMethod})` : 'Em dia',
+      expectedAmount: feePadrao,
+      paidAmount: valorPagoRegistrado,
+      paymentMethod,
       paidAt: registroMes?.paid_at || null,
       lastRemindedAt: registroMes?.last_reminded_at || null,
       isentoGeral,
@@ -2077,6 +2225,9 @@ function calcularInfoFinanceiraAluno(aluno, registroMes) {
       dueDateFormatada,
       delayDays: diffDias,
       delayText: `${diffDias} ${diffDias === 1 ? 'dia' : 'dias'} de atraso`,
+      expectedAmount: feePadrao,
+      paidAmount: 0,
+      paymentMethod,
       paidAt: null,
       lastRemindedAt: registroMes?.last_reminded_at || null,
       isentoGeral,
@@ -2094,6 +2245,9 @@ function calcularInfoFinanceiraAluno(aluno, registroMes) {
     dueDateFormatada,
     delayDays: 0,
     delayText: diffDias === 0 ? 'Vence hoje' : `Vence em ${Math.abs(diffDias)} ${Math.abs(diffDias) === 1 ? 'dia' : 'dias'}`,
+    expectedAmount: feePadrao,
+    paidAmount: 0,
+    paymentMethod,
     paidAt: null,
     lastRemindedAt: registroMes?.last_reminded_at || null,
     isentoGeral,
@@ -2103,9 +2257,50 @@ function calcularInfoFinanceiraAluno(aluno, registroMes) {
   };
 }
 
+function popularFiltroCidadeFinanceiro(alunos) {
+  const selectCity = document.getElementById('financeCityFilter');
+  if (!selectCity) return;
+
+  const valorAtual = selectCity.value;
+  const cidades = [...new Set(
+    alunos.map(a => String(a.city || '').trim()).filter(Boolean)
+  )].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+
+  selectCity.innerHTML = '<option value="">Todas as cidades</option>';
+  cidades.forEach(cidade => {
+    const opt = document.createElement('option');
+    opt.value = cidade;
+    opt.textContent = cidade;
+    selectCity.appendChild(opt);
+  });
+
+  if (valorAtual && cidades.includes(valorAtual)) {
+    selectCity.value = valorAtual;
+  }
+}
+
+function popularSelectAlunosExtra(alunos) {
+  const selectAluno = document.getElementById('extraStudentId');
+  if (!selectAluno) return;
+
+  const valorAtual = selectAluno.value;
+  selectAluno.innerHTML = '<option value="">Avulso / Sem vínculo</option>';
+  alunos.forEach(a => {
+    const opt = document.createElement('option');
+    opt.value = a.id;
+    opt.textContent = a.full_name || 'Aluno';
+    selectAluno.appendChild(opt);
+  });
+
+  if (valorAtual) {
+    selectAluno.value = valorAtual;
+  }
+}
+
 async function carregarFinanceiro() {
   const tbody = document.getElementById('financeStudentsTable');
   const monthInput = document.getElementById('financeMonthInput');
+  const expenseDateInput = document.getElementById('expenseDate');
   if (!tbody) return;
 
   if (monthInput && !monthInput.value) {
@@ -2113,7 +2308,11 @@ async function carregarFinanceiro() {
   }
   const mesRef = monthInput?.value || obterMesReferenciaPadrao();
 
-  tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 12px;">Carregando financeiro...</td></tr>';
+  if (expenseDateInput && !expenseDateInput.value) {
+    expenseDateInput.value = `${mesRef}-01`;
+  }
+
+  tbody.innerHTML = '<tr><td colspan="6" class="muted small" style="padding: 12px;">Carregando financeiro...</td></tr>';
 
   const { data: alunosAtivos, error: errAlunos } = await client
     .from('profiles')
@@ -2122,23 +2321,30 @@ async function carregarFinanceiro() {
     .order('full_name', { ascending: true });
 
   if (errAlunos || !alunosAtivos) {
-    tbody.innerHTML = '<tr><td colspan="4" style="padding: 12px; color: #ff6b6b;">Erro ao carregar alunos ativos.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" style="padding: 12px; color: #ff6b6b;">Erro ao carregar alunos ativos.</td></tr>';
     return;
   }
 
-  const { data: pagamentosMes, error: errPag } = await client
-    .from('monthly_payments')
-    .select('*')
-    .eq('reference_month', mesRef);
+  popularFiltroCidadeFinanceiro(alunosAtivos);
+  popularSelectAlunosExtra(alunosAtivos);
 
-  if (errPag) {
-    console.warn('Aviso ao carregar monthly_payments:', errPag.message);
-  }
+  const [resPagamentos, resExtras, resDespesas] = await Promise.all([
+    client.from('monthly_payments').select('*').eq('reference_month', mesRef),
+    client.from('extra_revenues').select('*').eq('reference_month', mesRef).order('created_at', { ascending: false }),
+    client.from('expenses').select('*').eq('reference_month', mesRef).order('expense_date', { ascending: false })
+  ]);
+
+  if (resPagamentos.error) console.warn('Aviso ao carregar monthly_payments:', resPagamentos.error.message);
+  if (resExtras.error) console.warn('Aviso ao carregar extra_revenues:', resExtras.error.message);
+  if (resDespesas.error) console.warn('Aviso ao carregar expenses:', resDespesas.error.message);
 
   const mapaPagamentos = new Map();
-  (pagamentosMes || []).forEach(p => {
+  (resPagamentos.data || []).forEach(p => {
     mapaPagamentos.set(String(p.student_id), p);
   });
+
+  const mapaAlunos = new Map();
+  alunosAtivos.forEach(a => mapaAlunos.set(String(a.id), a));
 
   dadosFinanceiroCache = alunosAtivos.map(aluno => {
     const registro = mapaPagamentos.get(String(aluno.id)) || null;
@@ -2146,16 +2352,53 @@ async function carregarFinanceiro() {
     return { aluno, registro, info };
   });
 
-  atualizarResumoFinanceiro(dadosFinanceiroCache);
+  receitasExtrasCache = (resExtras.data || []).map(item => ({
+    ...item,
+    studentName: item.student_id ? (mapaAlunos.get(String(item.student_id))?.full_name || 'Aluno') : 'Avulso',
+    studentCity: item.student_id ? (mapaAlunos.get(String(item.student_id))?.city || '') : ''
+  }));
+
+  despesasCache = resDespesas.data || [];
+
+  atualizarResumoFinanceiro();
   renderizarTabelaFinanceiro();
+  renderizarTabelaReceitasExtras();
+  renderizarTabelaDespesas();
 }
 
-function atualizarResumoFinanceiro(lista) {
-  const total = lista.length;
-  const pagos = lista.filter(i => i.info.statusKey === 'paid').length;
-  const atrasados = lista.filter(i => i.info.statusKey === 'overdue').length;
-  const aVencer = lista.filter(i => i.info.statusKey === 'pending').length;
-  const isentos = lista.filter(i => i.info.statusKey === 'exempt').length;
+function atualizarResumoFinanceiro() {
+  const cidadeFiltro = document.getElementById('financeCityFilter')?.value || '';
+
+  const listaAlunos = cidadeFiltro
+    ? dadosFinanceiroCache.filter(i => String(i.aluno.city || '').trim() === cidadeFiltro)
+    : dadosFinanceiroCache;
+
+  const listaExtras = cidadeFiltro
+    ? receitasExtrasCache.filter(r => !r.student_id || String(r.studentCity || '').trim() === cidadeFiltro)
+    : receitasExtrasCache;
+
+  const total = listaAlunos.length;
+  const pagos = listaAlunos.filter(i => i.info.statusKey === 'paid').length;
+  const atrasados = listaAlunos.filter(i => i.info.statusKey === 'overdue').length;
+  const aVencer = listaAlunos.filter(i => i.info.statusKey === 'pending').length;
+  const isentos = listaAlunos.filter(i => i.info.statusKey === 'exempt').length;
+
+  const previstoMensalidades = listaAlunos.reduce((acc, i) => acc + (i.info.expectedAmount || 0), 0);
+  const recebidoMensalidades = listaAlunos
+    .filter(i => i.info.statusKey === 'paid')
+    .reduce((acc, i) => acc + (i.info.paidAmount || 0), 0);
+  const abertoMensalidades = listaAlunos
+    .filter(i => i.info.statusKey === 'overdue' || i.info.statusKey === 'pending')
+    .reduce((acc, i) => acc + (i.info.expectedAmount || 0), 0);
+
+  const recebidoExtras = listaExtras
+    .filter(r => r.payment_status === 'paid')
+    .reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
+
+  const totalDespesas = despesasCache
+    .reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
+
+  const saldoLiquido = recebidoMensalidades + recebidoExtras - totalDespesas;
 
   const setText = (id, txt) => {
     const el = document.getElementById(id);
@@ -2163,11 +2406,22 @@ function atualizarResumoFinanceiro(lista) {
   };
 
   setText('financeActiveCount', `${total} ativos`);
-  setText('financeSummaryTotal', total);
-  setText('financeSummaryPaid', pagos);
-  setText('financeSummaryOverdue', atrasados);
-  setText('financeSummaryPending', aVencer);
-  setText('financeSummaryExempt', isentos);
+  setText('financeSummaryExpected', formatarMoedaBRL(previstoMensalidades));
+  setText('financeSummaryTotal', `${total} ativos`);
+  setText('financeSummaryPaidAmount', formatarMoedaBRL(recebidoMensalidades));
+  setText('financeSummaryPaid', `${pagos} pagos`);
+  setText('financeSummaryOpenAmount', formatarMoedaBRL(abertoMensalidades));
+  setText('financeSummaryOverdue', `${atrasados} atrasados`);
+  setText('financeSummaryPending', String(aVencer));
+  setText('financeSummaryExtraAmount', formatarMoedaBRL(recebidoExtras));
+  setText('financeSummaryExemptCount', String(isentos));
+  setText('financeSummaryExpensesAmount', formatarMoedaBRL(totalDespesas));
+
+  const netEl = document.getElementById('financeSummaryNetBalance');
+  if (netEl) {
+    netEl.textContent = `Saldo: ${formatarMoedaBRL(saldoLiquido)}`;
+    netEl.style.color = saldoLiquido >= 0 ? '#2ecc71' : '#ff6b6b';
+  }
 }
 
 function renderizarTabelaFinanceiro() {
@@ -2175,15 +2429,17 @@ function renderizarTabelaFinanceiro() {
   if (!tbody) return;
 
   const termo = (document.getElementById('financeSearchInput')?.value || '').trim().toLowerCase();
+  const cidadeFiltro = document.getElementById('financeCityFilter')?.value || '';
 
   const filtrados = dadosFinanceiroCache.filter(item => {
+    const bateCidade = !cidadeFiltro || String(item.aluno.city || '').trim() === cidadeFiltro;
     const bateStatus = filtroFinanceiroAtual === 'all' || item.info.statusKey === filtroFinanceiroAtual;
     const bateNome = !termo || (item.aluno.full_name || '').toLowerCase().includes(termo);
-    return bateStatus && bateNome;
+    return bateCidade && bateStatus && bateNome;
   });
 
   if (filtrados.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 12px;">Nenhum aluno ativo encontrado para este filtro.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="6" class="muted small" style="padding: 12px;">Nenhum aluno ativo encontrado para este filtro.</td></tr>';
     return;
   }
 
@@ -2197,12 +2453,23 @@ function renderizarTabelaFinanceiro() {
       ? `<br><small class="muted">Resp.: ${escapeHtml(aluno.guardian_name)}</small>`
       : '';
 
+    const valorExibido = info.statusKey === 'exempt'
+      ? 'Isento'
+      : info.statusKey === 'paid'
+        ? formatarMoedaBRL(info.paidAmount)
+        : formatarMoedaBRL(info.expectedAmount);
+
+    const botaoBaixaRapida = (info.statusKey === 'pending' || info.statusKey === 'overdue')
+      ? `<button type="button" class="primary" onclick="event.stopPropagation(); darBaixaRapidaMensalidade('${aluno.id}')" style="padding: 4px 10px; font-size: 0.78rem;">✓ Baixar</button>`
+      : `<button type="button" class="ghost" onclick="event.stopPropagation(); abrirModalFinanceiro('${aluno.id}')" style="padding: 4px 10px; font-size: 0.78rem;">Detalhes</button>`;
+
     return `
-      <tr onclick="abrirModalFinanceiro('${aluno.id}')" style="cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06);" title="Clique para gerenciar mensalidade, isenção ou avisos">
+      <tr onclick="abrirModalFinanceiro('${aluno.id}')" style="cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06);" title="Clique para gerenciar mensalidade, valor, isenção ou avisos">
         <td style="padding: 10px 8px;">
           <strong>${escapeHtml(aluno.full_name || 'Sem nome')}</strong>${alertaTag}
           ${menorTag}
         </td>
+        <td style="padding: 10px 8px;">${escapeHtml(valorExibido)}</td>
         <td style="padding: 10px 8px;">Dia ${info.dueDay}</td>
         <td style="padding: 10px 8px;">
           <span style="color: ${info.statusColor}; font-weight: 700;">${escapeHtml(info.statusLabel)}</span>
@@ -2210,10 +2477,323 @@ function renderizarTabelaFinanceiro() {
         <td style="padding: 10px 8px; color: ${info.delayDays > 0 ? '#ff6b6b' : 'inherit'};">
           ${escapeHtml(info.delayText)}
         </td>
+        <td style="padding: 10px 8px;">${botaoBaixaRapida}</td>
       </tr>
     `;
   }).join('');
 }
+
+window.darBaixaRapidaMensalidade = async function(studentId) {
+  const item = dadosFinanceiroCache.find(d => String(d.aluno.id) === String(studentId));
+  if (!item) return;
+
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const dueDay = parseInt(item.aluno.due_day, 10) || 10;
+  const [anoStr, mesStr] = mesRef.split('-');
+  const dueDateIso = `${anoStr}-${mesStr}-${String(dueDay).padStart(2, '0')}`;
+  const valorPadrao = Number(item.aluno.monthly_fee) || 0;
+
+  const { error } = await client
+    .from('monthly_payments')
+    .upsert({
+      student_id: studentId,
+      reference_month: mesRef,
+      due_date: dueDateIso,
+      status: 'paid',
+      amount_paid: valorPadrao,
+      payment_method: item.registro?.payment_method || 'pix',
+      paid_at: new Date().toISOString()
+    }, { onConflict: 'student_id,reference_month' });
+
+  if (error) {
+    mostrarMensagem('financeMessage', 'Erro ao dar baixa: ' + error.message, 'error');
+    return;
+  }
+
+  mostrarMensagem('financeMessage', `Mensalidade de ${item.aluno.full_name || 'aluno'} marcada como paga!`, 'success');
+  await carregarFinanceiro();
+};
+
+function renderizarTabelaReceitasExtras() {
+  const tbody = document.getElementById('financeExtraRevenuesTable');
+  if (!tbody) return;
+
+  const cidadeFiltro = document.getElementById('financeCityFilter')?.value || '';
+  const lista = cidadeFiltro
+    ? receitasExtrasCache.filter(r => !r.student_id || String(r.studentCity || '').trim() === cidadeFiltro)
+    : receitasExtrasCache;
+
+  if (lista.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="muted small" style="padding: 12px;">Nenhum lançamento de grau ou loja no mês.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = lista.map(r => {
+    const catLabel = ROTULOS_CATEGORIA_EXTRA[r.category] || r.category;
+    const pgtoLabel = r.payment_method ? (ROTULOS_FORMA_PGTO[r.payment_method] || r.payment_method) : '-';
+    const statusBadge = r.payment_status === 'paid'
+      ? '<span style="color: #2ecc71; font-weight: 700;">Pago</span>'
+      : '<span style="color: #d4af37; font-weight: 700;">Pendente</span>';
+
+    const btnPagar = r.payment_status !== 'paid'
+      ? `<button type="button" class="primary" onclick="marcarReceitaExtraPaga('${r.id}')" style="padding: 3px 8px; font-size: 0.75rem;">✓ Pagar</button>`
+      : '';
+
+    return `
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+        <td style="padding: 9px 8px;">
+          <span class="badge" style="margin-right: 6px;">${escapeHtml(catLabel)}</span>
+          <strong>${escapeHtml(r.description)}</strong>
+        </td>
+        <td style="padding: 9px 8px;">${escapeHtml(r.studentName)}</td>
+        <td style="padding: 9px 8px;">${r.quantity || 1}</td>
+        <td style="padding: 9px 8px;">
+          <strong>${formatarMoedaBRL(r.amount)}</strong><br>
+          <small>${statusBadge}</small>
+        </td>
+        <td style="padding: 9px 8px;">${escapeHtml(pgtoLabel)}</td>
+        <td style="padding: 9px 8px; display: flex; gap: 6px; flex-wrap: wrap;">
+          ${btnPagar}
+          <button type="button" class="ghost" onclick="excluirReceitaExtra('${r.id}')" style="padding: 3px 8px; font-size: 0.75rem; color: #ff6b6b;">Excluir</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+window.marcarReceitaExtraPaga = async function(id) {
+  const { error } = await client
+    .from('extra_revenues')
+    .update({ payment_status: 'paid', paid_at: new Date().toISOString() })
+    .eq('id', id);
+
+  if (error) {
+    mostrarMensagem('extraRevenueMessage', 'Erro ao atualizar: ' + error.message, 'error');
+    return;
+  }
+  await carregarFinanceiro();
+};
+
+window.excluirReceitaExtra = async function(id) {
+  if (!confirm('Deseja excluir este lançamento de grau/loja?')) return;
+  const { error } = await client.from('extra_revenues').delete().eq('id', id);
+  if (error) {
+    mostrarMensagem('extraRevenueMessage', 'Erro ao excluir: ' + error.message, 'error');
+    return;
+  }
+  await carregarFinanceiro();
+};
+
+function calcularTotalExtraForm() {
+  const qtd = Math.max(1, parseInt(document.getElementById('extraQuantity')?.value, 10) || 1);
+  const unit = Math.max(0, parseFloat(document.getElementById('extraUnitPrice')?.value) || 0);
+  const totalInput = document.getElementById('extraTotalAmount');
+  if (totalInput) {
+    totalInput.value = (qtd * unit).toFixed(2);
+  }
+}
+
+document.getElementById('extraQuantity')?.addEventListener('input', calcularTotalExtraForm);
+document.getElementById('extraUnitPrice')?.addEventListener('input', calcularTotalExtraForm);
+
+document.getElementById('extraRevenueForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) return;
+
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const category = document.getElementById('extraCategory')?.value || 'outros';
+  const student_id = document.getElementById('extraStudentId')?.value || null;
+  const description = (document.getElementById('extraDescription')?.value || '').trim();
+  const quantity = Math.max(1, parseInt(document.getElementById('extraQuantity')?.value, 10) || 1);
+  const unit_price = Math.max(0, parseFloat(document.getElementById('extraUnitPrice')?.value) || 0);
+  const amount = Number((quantity * unit_price).toFixed(2));
+  const payment_method = document.getElementById('extraPaymentMethod')?.value || 'pix';
+  const payment_status = document.getElementById('extraPaymentStatus')?.value || 'paid';
+
+  if (!description) {
+    mostrarMensagem('extraRevenueMessage', 'Informe a descrição do item ou cobrança.', 'error');
+    return;
+  }
+
+  const { error } = await client.from('extra_revenues').insert([{
+    student_id,
+    category,
+    description,
+    quantity,
+    unit_price,
+    amount,
+    payment_method,
+    payment_status,
+    paid_at: payment_status === 'paid' ? new Date().toISOString() : null,
+    reference_month: mesRef,
+    created_by: session.user.id
+  }]);
+
+  if (error) {
+    mostrarMensagem('extraRevenueMessage', 'Erro ao salvar lançamento: ' + error.message, 'error');
+    return;
+  }
+
+  e.target.reset();
+  if (document.getElementById('extraQuantity')) document.getElementById('extraQuantity').value = '1';
+  if (document.getElementById('extraTotalAmount')) document.getElementById('extraTotalAmount').value = '';
+  mostrarMensagem('extraRevenueMessage', 'Lançamento salvo com sucesso!', 'success');
+  await carregarFinanceiro();
+});
+
+function renderizarTabelaDespesas() {
+  const tbody = document.getElementById('financeExpensesTable');
+  if (!tbody) return;
+
+  if (despesasCache.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="5" class="muted small" style="padding: 12px;">Nenhuma despesa registrada no mês.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = despesasCache.map(d => {
+    const catLabel = ROTULOS_CATEGORIA_DESPESA[d.category] || d.category;
+    const dataFmt = d.expense_date ? new Date(d.expense_date + 'T00:00:00').toLocaleDateString('pt-BR') : '-';
+    return `
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+        <td style="padding: 9px 8px;">${escapeHtml(dataFmt)}</td>
+        <td style="padding: 9px 8px;"><span class="badge">${escapeHtml(catLabel)}</span></td>
+        <td style="padding: 9px 8px;"><strong>${escapeHtml(d.description)}</strong></td>
+        <td style="padding: 9px 8px; color: #ff6b6b; font-weight: 700;">${formatarMoedaBRL(d.amount)}</td>
+        <td style="padding: 9px 8px;">
+          <button type="button" class="ghost" onclick="excluirDespesa('${d.id}')" style="padding: 3px 8px; font-size: 0.75rem; color: #ff6b6b;">Excluir</button>
+        </td>
+      </tr>
+    `;
+  }).join('');
+}
+
+window.excluirDespesa = async function(id) {
+  if (!confirm('Deseja excluir esta despesa?')) return;
+  const { error } = await client.from('expenses').delete().eq('id', id);
+  if (error) {
+    mostrarMensagem('expenseMessage', 'Erro ao excluir despesa: ' + error.message, 'error');
+    return;
+  }
+  await carregarFinanceiro();
+};
+
+document.getElementById('expenseForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) return;
+
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const category = document.getElementById('expenseCategory')?.value || 'outros';
+  const description = (document.getElementById('expenseDescription')?.value || '').trim();
+  const amount = Math.max(0, parseFloat(document.getElementById('expenseAmount')?.value) || 0);
+  const expense_date = document.getElementById('expenseDate')?.value || `${mesRef}-01`;
+  const payment_method = document.getElementById('expensePaymentMethod')?.value || 'pix';
+
+  if (!description) {
+    mostrarMensagem('expenseMessage', 'Informe a descrição da despesa.', 'error');
+    return;
+  }
+
+  const { error } = await client.from('expenses').insert([{
+    category,
+    description,
+    amount,
+    expense_date,
+    payment_method,
+    reference_month: expense_date.slice(0, 7) || mesRef,
+    created_by: session.user.id
+  }]);
+
+  if (error) {
+    mostrarMensagem('expenseMessage', 'Erro ao salvar despesa: ' + error.message, 'error');
+    return;
+  }
+
+  e.target.reset();
+  if (document.getElementById('expenseDate')) document.getElementById('expenseDate').value = `${mesRef}-01`;
+  mostrarMensagem('expenseMessage', 'Despesa registrada com sucesso!', 'success');
+  await carregarFinanceiro();
+});
+
+document.querySelectorAll('.finance-subtab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.finance-subtab-btn').forEach(b => {
+      b.classList.remove('primary');
+      b.classList.add('ghost');
+    });
+    btn.classList.remove('ghost');
+    btn.classList.add('primary');
+
+    subAbaFinanceiroAtual = btn.dataset.subtab || 'monthly';
+    document.getElementById('financeSubTabPanelMonthly')?.classList.toggle('hidden', subAbaFinanceiroAtual !== 'monthly');
+    document.getElementById('financeSubTabPanelExtra')?.classList.toggle('hidden', subAbaFinanceiroAtual !== 'extra');
+    document.getElementById('financeSubTabPanelExpenses')?.classList.toggle('hidden', subAbaFinanceiroAtual !== 'expenses');
+  });
+});
+
+document.getElementById('financeCityFilter')?.addEventListener('change', () => {
+  atualizarResumoFinanceiro();
+  renderizarTabelaFinanceiro();
+  renderizarTabelaReceitasExtras();
+});
+
+document.getElementById('financeExportCsvBtn')?.addEventListener('click', () => {
+  const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+  const linhas = [];
+
+  linhas.push(['Tipo', 'Referencia', 'Nome/Descricao', 'Cidade', 'Vencimento/Data', 'Situacao', 'Valor_BRL', 'Atraso_Ou_Pgto'].join(';'));
+
+  dadosFinanceiroCache.forEach(({ aluno, info }) => {
+    const valor = info.statusKey === 'exempt' ? 0 : (info.statusKey === 'paid' ? info.paidAmount : info.expectedAmount);
+    linhas.push([
+      'Mensalidade',
+      mesRef,
+      aluno.full_name || '',
+      aluno.city || '',
+      info.dueDateFormatada,
+      info.statusLabel,
+      String(Number(valor || 0).toFixed(2)).replace('.', ','),
+      info.delayText
+    ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(';'));
+  });
+
+  receitasExtrasCache.forEach(r => {
+    const catLabel = ROTULOS_CATEGORIA_EXTRA[r.category] || r.category;
+    linhas.push([
+      `Extra (${catLabel})`,
+      mesRef,
+      r.description || '',
+      r.studentName || 'Avulso',
+      mesRef,
+      r.payment_status === 'paid' ? 'Pago' : 'Pendente',
+      String(Number(r.amount || 0).toFixed(2)).replace('.', ','),
+      r.payment_method || ''
+    ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(';'));
+  });
+
+  despesasCache.forEach(d => {
+    const catLabel = ROTULOS_CATEGORIA_DESPESA[d.category] || d.category;
+    linhas.push([
+      `Despesa (${catLabel})`,
+      mesRef,
+      d.description || '',
+      '',
+      d.expense_date || '',
+      'Registrada',
+      `-${String(Number(d.amount || 0).toFixed(2)).replace('.', ',')}`,
+      d.payment_method || ''
+    ].map(v => `"${String(v || '').replace(/"/g, '""')}"`).join(';'));
+  });
+
+  const blob = new Blob(['\uFEFF' + linhas.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `financeiro_${mesRef}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+});
 
 window.abrirModalFinanceiro = async function(studentId) {
   const item = dadosFinanceiroCache.find(d => String(d.aluno.id) === String(studentId));
@@ -2243,6 +2823,19 @@ window.abrirModalFinanceiro = async function(studentId) {
   setText('finModalPaidAt', info.paidAt ? new Date(info.paidAt).toLocaleString('pt-BR') : '-');
   setText('finModalLastReminded', info.lastRemindedAt ? new Date(info.lastRemindedAt).toLocaleString('pt-BR') : 'Nenhum aviso registrado');
   setText('finModalContactInfo', telefoneCobranca ? `${nomeContato} (${telefoneCobranca})` : `${nomeContato} (Sem telefone cadastrado)`);
+
+  const amountInput = document.getElementById('finModalAmountPaid');
+  if (amountInput) {
+    const valorSugerido = registro?.amount_paid !== null && registro?.amount_paid !== undefined
+      ? Number(registro.amount_paid)
+      : (Number(aluno.monthly_fee) || 0);
+    amountInput.value = valorSugerido.toFixed(2);
+  }
+
+  const methodSelect = document.getElementById('finModalPaymentMethod');
+  if (methodSelect) {
+    methodSelect.value = registro?.payment_method || 'pix';
+  }
 
   const exemptGenEl = document.getElementById('finExemptGeneralCheckbox');
   const alertsEl = document.getElementById('finAlertsEnabledCheckbox');
@@ -2278,8 +2871,10 @@ window.abrirModalFinanceiro = async function(studentId) {
       historyEl.innerHTML = '<span class="muted small">Nenhum registro financeiro anterior neste mês/histórico.</span>';
     } else {
       historyEl.innerHTML = hist.map(h => {
+        const valorFmt = h.amount_paid !== null && h.amount_paid !== undefined ? ` — ${formatarMoedaBRL(h.amount_paid)}` : '';
+        const pgtoFmt = h.payment_method ? ` (${ROTULOS_FORMA_PGTO[h.payment_method] || h.payment_method})` : '';
         const rotulo = h.status === 'paid'
-          ? `Pago (${h.paid_at ? new Date(h.paid_at).toLocaleDateString('pt-BR') : 'confirmado'})`
+          ? `Pago${valorFmt}${pgtoFmt} (${h.paid_at ? new Date(h.paid_at).toLocaleDateString('pt-BR') : 'confirmado'})`
           : h.status === 'exempt'
             ? 'Isento no mês'
             : h.status;
@@ -2311,11 +2906,19 @@ async function salvarStatusMesFinanceiro(novoStatus) {
   const [anoStr, mesStr] = mesRef.split('-');
   const dueDateIso = `${anoStr}-${mesStr}-${String(dueDay).padStart(2, '0')}`;
 
+  const amountInputVal = parseFloat(document.getElementById('finModalAmountPaid')?.value);
+  const amountPaid = !isNaN(amountInputVal) && amountInputVal >= 0
+    ? amountInputVal
+    : (Number(alunoFinanceiroSelecionado.aluno.monthly_fee) || 0);
+  const paymentMethod = document.getElementById('finModalPaymentMethod')?.value || 'pix';
+
   const payload = {
     student_id: studentId,
     reference_month: mesRef,
     due_date: dueDateIso,
     status: novoStatus,
+    amount_paid: novoStatus === 'paid' ? amountPaid : null,
+    payment_method: novoStatus === 'paid' ? paymentMethod : null,
     paid_at: novoStatus === 'paid' ? new Date().toISOString() : null
   };
 
@@ -2425,9 +3028,10 @@ document.getElementById('finSendWhatsappBtn')?.addEventListener('click', async (
   const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
   const nomeDestinatario = ehMenor ? (aluno.guardian_name || 'Responsável') : (aluno.full_name || 'Aluno');
   const trechoAtraso = info.delayDays > 0 ? ` (${info.delayText})` : '';
+  const valorTexto = info.expectedAmount > 0 ? ` no valor de *${formatarMoedaBRL(info.expectedAmount)}*` : '';
 
   const mensagem = `Olá ${nomeDestinatario}, tudo bem? Aqui é da equipe *Fagner Tateisi Jiu-Jitsu*. ` +
-    `Passando para lembrar sobre a mensalidade referente a *${mesRef}* do(a) atleta *${aluno.full_name}*, ` +
+    `Passando para lembrar sobre a mensalidade referente a *${mesRef}* do(a) atleta *${aluno.full_name}*${valorTexto}, ` +
     `com vencimento em *${info.dueDateFormatada}*${trechoAtraso}. ` +
     `Em caso de dúvidas ou já tendo efetuado o pagamento, nos avise por aqui. Oss! 🥋`;
 
@@ -2444,6 +3048,8 @@ document.getElementById('finSendWhatsappBtn')?.addEventListener('click', async (
       reference_month: mesRef,
       due_date: dueDateIso,
       status: alunoFinanceiroSelecionado.registro?.status || 'pending',
+      amount_paid: alunoFinanceiroSelecionado.registro?.amount_paid ?? null,
+      payment_method: alunoFinanceiroSelecionado.registro?.payment_method ?? null,
       paid_at: alunoFinanceiroSelecionado.registro?.paid_at || null,
       last_reminded_at: agoraIso
     }, { onConflict: 'student_id,reference_month' });
@@ -2466,7 +3072,8 @@ document.getElementById('finSendAppNoticeBtn')?.addEventListener('click', async 
 
   const mesRef = document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
   const titulo = `Aviso de Mensalidade — ${mesRef}`;
-  const corpo = `Olá ${aluno.full_name || 'Atleta'}, consta pendência referente ao mês ${mesRef}, com vencimento em ${info.dueDateFormatada} (${info.delayText}). Em caso de dúvida ou pagamento já realizado, fale com a equipe.`;
+  const valorTexto = info.expectedAmount > 0 ? ` (${formatarMoedaBRL(info.expectedAmount)})` : '';
+  const corpo = `Olá ${aluno.full_name || 'Atleta'}, consta pendência referente ao mês ${mesRef}${valorTexto}, com vencimento em ${info.dueDateFormatada} (${info.delayText}). Em caso de dúvida ou pagamento já realizado, fale com a equipe.`;
 
   const { error } = await client
     .from('payment_notices')
@@ -2495,6 +3102,8 @@ document.getElementById('finSendAppNoticeBtn')?.addEventListener('click', async 
       reference_month: mesRef,
       due_date: dueDateIso,
       status: alunoFinanceiroSelecionado.registro?.status || 'pending',
+      amount_paid: alunoFinanceiroSelecionado.registro?.amount_paid ?? null,
+      payment_method: alunoFinanceiroSelecionado.registro?.payment_method ?? null,
       paid_at: alunoFinanceiroSelecionado.registro?.paid_at || null,
       last_reminded_at: new Date().toISOString()
     }, { onConflict: 'student_id,reference_month' });

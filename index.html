@@ -466,6 +466,30 @@
               <h2>Lista de Alunos</h2>
               <span id="studentCount" class="muted small">0 alunos</span>
             </div>
+
+            <!-- Filtros da lista de alunos -->
+            <div id="studentsFiltersBar" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px;">
+              <select id="filterStudentCity">
+                <option value="">Todas as cidades</option>
+              </select>
+              <select id="filterStudentSex">
+                <option value="">Todos os sexos</option>
+                <option value="Masculino">Masculino</option>
+                <option value="Feminino">Feminino</option>
+              </select>
+              <select id="filterStudentWeightCategory">
+                <option value="">Todas as categorias de peso</option>
+              </select>
+              <select id="filterStudentAgeCategory">
+                <option value="">Todas as categorias de idade</option>
+                <option value="Infantil">Infantil</option>
+                <option value="Juvenil">Juvenil</option>
+                <option value="Adulto">Adulto</option>
+                <option value="Master">Master</option>
+              </select>
+              <button type="button" id="clearStudentFiltersBtn" class="ghost">Limpar filtros</button>
+            </div>
+
             <div style="overflow-x: auto;">
               <table style="width: 100%; border-collapse: collapse; text-align: left;">
                 <thead>
@@ -615,70 +639,224 @@
           <div class="panel">
             <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px;">
               <div>
-                <h2 style="margin: 0;">Financeiro — Alunos Ativos</h2>
-                <p class="muted small" style="margin: 4px 0 0 0;">Clique em um aluno para ver atraso, registrar pagamento, definir isenção ou gerenciar alertas.</p>
+                <h2 style="margin: 0;">Financeiro — Caixa, Mensalidades, Graus & Loja</h2>
+                <p class="muted small" style="margin: 4px 0 0 0;">Controle mensalidades, cobrança de grau, venda de kimonos, rashguards, camisetas e bermudas, e despesas.</p>
               </div>
               <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                 <input id="financeMonthInput" type="month" style="width: auto;">
+                <select id="financeCityFilter" style="width: auto;">
+                  <option value="">Todas as cidades</option>
+                </select>
+                <button type="button" id="financeExportCsvBtn" class="ghost" style="padding: 6px 12px; font-size: 0.85rem;">⬇️ Exportar CSV</button>
                 <span id="financeActiveCount" class="muted small">0 ativos</span>
               </div>
             </div>
 
-            <!-- Resumo rápido do mês -->
-            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px;">
+            <!-- Resumo financeiro em R$ do mês -->
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; margin-bottom: 16px;">
               <div style="background: rgba(255,255,255,0.04); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px;">
-                <span class="muted small" style="display: block;">Ativos</span>
-                <strong id="financeSummaryTotal" style="font-size: 1.2rem;">0</strong>
+                <span class="muted small" style="display: block;">Previsto Mensalidades</span>
+                <strong id="financeSummaryExpected" style="font-size: 1.05rem;">R$ 0,00</strong>
+                <small id="financeSummaryTotal" class="muted" style="display: block; font-size: 0.75rem;">0 ativos</small>
               </div>
               <div style="background: rgba(46, 204, 113, 0.08); border: 1px solid rgba(46, 204, 113, 0.3); border-radius: 8px; padding: 10px 12px;">
-                <span class="muted small" style="display: block;">Pagos no mês</span>
-                <strong id="financeSummaryPaid" style="font-size: 1.2rem; color: #2ecc71;">0</strong>
+                <span class="muted small" style="display: block;">Recebido Mensalidades</span>
+                <strong id="financeSummaryPaidAmount" style="font-size: 1.05rem; color: #2ecc71;">R$ 0,00</strong>
+                <small id="financeSummaryPaid" class="muted" style="display: block; font-size: 0.75rem;">0 pagos</small>
               </div>
               <div style="background: rgba(231, 76, 60, 0.08); border: 1px solid rgba(231, 76, 60, 0.35); border-radius: 8px; padding: 10px 12px;">
-                <span class="muted small" style="display: block;">Em atraso</span>
-                <strong id="financeSummaryOverdue" style="font-size: 1.2rem; color: #ff6b6b;">0</strong>
+                <span class="muted small" style="display: block;">Em atraso / Aberto</span>
+                <strong id="financeSummaryOpenAmount" style="font-size: 1.05rem; color: #ff6b6b;">R$ 0,00</strong>
+                <small id="financeSummaryOverdue" class="muted" style="display: block; font-size: 0.75rem;">0 atrasados • <span id="financeSummaryPending">0</span> a vencer</small>
               </div>
               <div style="background: rgba(212, 175, 55, 0.08); border: 1px solid rgba(212, 175, 55, 0.3); border-radius: 8px; padding: 10px 12px;">
-                <span class="muted small" style="display: block;">A vencer</span>
-                <strong id="financeSummaryPending" style="font-size: 1.2rem; color: #d4af37;">0</strong>
+                <span class="muted small" style="display: block;">Graus & Loja (Receitas)</span>
+                <strong id="financeSummaryExtraAmount" style="font-size: 1.05rem; color: #d4af37;">R$ 0,00</strong>
+                <small id="financeSummaryExempt" class="muted" style="display: block; font-size: 0.75rem;"><span id="financeSummaryExemptCount">0</span> isentos</small>
               </div>
               <div style="background: rgba(155, 89, 182, 0.08); border: 1px solid rgba(155, 89, 182, 0.35); border-radius: 8px; padding: 10px 12px;">
-                <span class="muted small" style="display: block;">Isentos</span>
-                <strong id="financeSummaryExempt" style="font-size: 1.2rem; color: #bb8fce;">0</strong>
+                <span class="muted small" style="display: block;">Despesas / Saldo Líquido</span>
+                <strong id="financeSummaryExpensesAmount" style="font-size: 1.05rem; color: #ff6b6b;">R$ 0,00</strong>
+                <small id="financeSummaryNetBalance" style="display: block; font-size: 0.78rem; font-weight: 700; color: #2ecc71;">Saldo: R$ 0,00</small>
               </div>
             </div>
 
-            <!-- Busca e filtros -->
-            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px;">
-              <input id="financeSearchInput" type="search" placeholder="Buscar aluno ativo por nome..." style="flex: 1; min-width: 200px;">
-              <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button type="button" class="finance-filter-btn primary" data-filter="all" style="padding: 6px 12px; font-size: 0.85rem;">Todos</button>
-                <button type="button" class="finance-filter-btn ghost" data-filter="overdue" style="padding: 6px 12px; font-size: 0.85rem;">Atrasados</button>
-                <button type="button" class="finance-filter-btn ghost" data-filter="pending" style="padding: 6px 12px; font-size: 0.85rem;">A vencer</button>
-                <button type="button" class="finance-filter-btn ghost" data-filter="paid" style="padding: 6px 12px; font-size: 0.85rem;">Pagos</button>
-                <button type="button" class="finance-filter-btn ghost" data-filter="exempt" style="padding: 6px 12px; font-size: 0.85rem;">Isentos</button>
-              </div>
+            <!-- Sub-abas do Financeiro -->
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; border-bottom: 1px solid var(--line); padding-bottom: 10px;">
+              <button type="button" id="financeSubTabMonthly" class="primary finance-subtab-btn" data-subtab="monthly" style="padding: 7px 14px; font-size: 0.88rem;">Mensalidades</button>
+              <button type="button" id="financeSubTabExtra" class="ghost finance-subtab-btn" data-subtab="extra" style="padding: 7px 14px; font-size: 0.88rem;">Graus & Loja</button>
+              <button type="button" id="financeSubTabExpenses" class="ghost finance-subtab-btn" data-subtab="expenses" style="padding: 7px 14px; font-size: 0.88rem;">Despesas</button>
             </div>
 
             <div id="financeMessage" class="message" role="status"></div>
 
-            <!-- Tabela de alunos ativos -->
-            <div style="overflow-x: auto;">
-              <table style="width: 100%; border-collapse: collapse; text-align: left;">
-                <thead>
-                  <tr style="border-bottom: 1px solid var(--line);">
-                    <th style="padding: 8px;">Aluno</th>
-                    <th style="padding: 8px;">Vencimento</th>
-                    <th style="padding: 8px;">Situação</th>
-                    <th style="padding: 8px;">Atraso</th>
-                  </tr>
-                </thead>
-                <tbody id="financeStudentsTable">
-                  <tr>
-                    <td colspan="4" class="muted small" style="padding: 12px;">Abra a aba Financeiro para carregar os alunos ativos.</td>
-                  </tr>
-                </tbody>
-              </table>
+            <!-- SUB-ABA 1: MENSALIDADES -->
+            <div id="financeSubTabPanelMonthly" class="finance-subtab-panel">
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px;">
+                <input id="financeSearchInput" type="search" placeholder="Buscar aluno ativo por nome..." style="flex: 1; min-width: 200px;">
+                <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                  <button type="button" class="finance-filter-btn primary" data-filter="all" style="padding: 6px 12px; font-size: 0.85rem;">Todos</button>
+                  <button type="button" class="finance-filter-btn ghost" data-filter="overdue" style="padding: 6px 12px; font-size: 0.85rem;">Atrasados</button>
+                  <button type="button" class="finance-filter-btn ghost" data-filter="pending" style="padding: 6px 12px; font-size: 0.85rem;">A vencer</button>
+                  <button type="button" class="finance-filter-btn ghost" data-filter="paid" style="padding: 6px 12px; font-size: 0.85rem;">Pagos</button>
+                  <button type="button" class="finance-filter-btn ghost" data-filter="exempt" style="padding: 6px 12px; font-size: 0.85rem;">Isentos</button>
+                </div>
+              </div>
+
+              <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                  <thead>
+                    <tr style="border-bottom: 1px solid var(--line);">
+                      <th style="padding: 8px;">Aluno</th>
+                      <th style="padding: 8px;">Valor</th>
+                      <th style="padding: 8px;">Vencimento</th>
+                      <th style="padding: 8px;">Situação</th>
+                      <th style="padding: 8px;">Atraso / Pgto</th>
+                      <th style="padding: 8px;">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody id="financeStudentsTable">
+                    <tr>
+                      <td colspan="6" class="muted small" style="padding: 12px;">Abra a aba Financeiro para carregar os alunos ativos.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- SUB-ABA 2: GRAUS & LOJA (KIMONO, RASHGUARD, CAMISETA, BERMUDA, ETC.) -->
+            <div id="financeSubTabPanelExtra" class="finance-subtab-panel hidden">
+              <form id="extraRevenueForm" class="auth-form" style="background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+                <h3 style="margin: 0 0 8px 0; font-size: 1rem;">Lançar Grau, Kimono, Rashguard, Camiseta ou Bermuda</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
+                  <label>Tipo / Item
+                    <select id="extraCategory" required>
+                      <option value="grau">Cobrança de Grau</option>
+                      <option value="kimono">Kimono</option>
+                      <option value="rashguard">Rashguard</option>
+                      <option value="camiseta">Camiseta</option>
+                      <option value="bermuda">Bermuda</option>
+                      <option value="exame_faixa">Exame de Faixa</option>
+                      <option value="matricula">Matrícula / Adesão</option>
+                      <option value="outros">Outros</option>
+                    </select>
+                  </label>
+                  <label>Aluno (opcional)
+                    <select id="extraStudentId">
+                      <option value="">Avulso / Sem vínculo</option>
+                    </select>
+                  </label>
+                  <label>Descrição *
+                    <input id="extraDescription" required placeholder="Ex: 2º Grau Faixa Azul / Kimono A2">
+                  </label>
+                  <label>Quantidade
+                    <input id="extraQuantity" type="number" min="1" value="1" required>
+                  </label>
+                  <label>Valor unitário (R$) *
+                    <input id="extraUnitPrice" type="number" step="0.01" min="0" required placeholder="0.00">
+                  </label>
+                  <label>Total (R$)
+                    <input id="extraTotalAmount" type="number" step="0.01" min="0" readonly>
+                  </label>
+                  <label>Forma de pagamento
+                    <select id="extraPaymentMethod">
+                      <option value="pix">Pix</option>
+                      <option value="dinheiro">Dinheiro</option>
+                      <option value="cartao">Cartão</option>
+                      <option value="transferencia">Transferência</option>
+                    </select>
+                  </label>
+                  <label>Status do pagamento
+                    <select id="extraPaymentStatus">
+                      <option value="paid">Pago</option>
+                      <option value="pending">Pendente</option>
+                    </select>
+                  </label>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
+                  <button type="submit" class="primary">Salvar lançamento</button>
+                  <div id="extraRevenueMessage" class="message" role="status"></div>
+                </div>
+              </form>
+
+              <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                  <thead>
+                    <tr style="border-bottom: 1px solid var(--line);">
+                      <th style="padding: 8px;">Item / Descrição</th>
+                      <th style="padding: 8px;">Aluno</th>
+                      <th style="padding: 8px;">Qtd</th>
+                      <th style="padding: 8px;">Valor Total</th>
+                      <th style="padding: 8px;">Pgto</th>
+                      <th style="padding: 8px;">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="financeExtraRevenuesTable">
+                    <tr>
+                      <td colspan="6" class="muted small" style="padding: 12px;">Nenhum lançamento de grau ou loja no mês.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- SUB-ABA 3: DESPESAS -->
+            <div id="financeSubTabPanelExpenses" class="finance-subtab-panel hidden">
+              <form id="expenseForm" class="auth-form" style="background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 8px; padding: 14px; margin-bottom: 16px;">
+                <h3 style="margin: 0 0 8px 0; font-size: 1rem;">Registrar Despesa do Mês</h3>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px;">
+                  <label>Categoria
+                    <select id="expenseCategory" required>
+                      <option value="aluguel">Aluguel / Tatame</option>
+                      <option value="agua_luz">Água / Luz / Limpeza</option>
+                      <option value="material_treino">Material de Treino</option>
+                      <option value="fornecedor_loja">Fornecedor (Kimono/Loja)</option>
+                      <option value="federacao">Federação / Eventos</option>
+                      <option value="outros">Outros</option>
+                    </select>
+                  </label>
+                  <label>Descrição *
+                    <input id="expenseDescription" required placeholder="Ex: Compra de camisetas / Aluguel">
+                  </label>
+                  <label>Valor (R$) *
+                    <input id="expenseAmount" type="number" step="0.01" min="0" required placeholder="0.00">
+                  </label>
+                  <label>Data da despesa
+                    <input id="expenseDate" type="date" required>
+                  </label>
+                  <label>Forma de pagamento
+                    <select id="expensePaymentMethod">
+                      <option value="pix">Pix</option>
+                      <option value="dinheiro">Dinheiro</option>
+                      <option value="cartao">Cartão</option>
+                      <option value="transferencia">Transferência</option>
+                    </select>
+                  </label>
+                </div>
+                <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 10px;">
+                  <button type="submit" class="primary">Salvar despesa</button>
+                  <div id="expenseMessage" class="message" role="status"></div>
+                </div>
+              </form>
+
+              <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                  <thead>
+                    <tr style="border-bottom: 1px solid var(--line);">
+                      <th style="padding: 8px;">Data</th>
+                      <th style="padding: 8px;">Categoria</th>
+                      <th style="padding: 8px;">Descrição</th>
+                      <th style="padding: 8px;">Valor</th>
+                      <th style="padding: 8px;">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="financeExpensesTable">
+                    <tr>
+                      <td colspan="5" class="muted small" style="padding: 12px;">Nenhuma despesa registrada no mês.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         </section>
@@ -905,6 +1083,21 @@
         <div><strong>Último aviso:</strong> <span id="finModalLastReminded"></span></div>
       </div>
       <div class="small" style="margin-bottom: 12px;"><strong>Contato:</strong> <span id="finModalContactInfo"></span></div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;">
+        <label class="small" style="display: flex; flex-direction: column; gap: 4px;">
+          <span>Valor pago / mensalidade (R$)</span>
+          <input id="finModalAmountPaid" type="number" step="0.01" min="0" placeholder="0.00">
+        </label>
+        <label class="small" style="display: flex; flex-direction: column; gap: 4px;">
+          <span>Forma de pagamento</span>
+          <select id="finModalPaymentMethod">
+            <option value="pix">Pix</option>
+            <option value="dinheiro">Dinheiro</option>
+            <option value="cartao">Cartão</option>
+            <option value="transferencia">Transferência</option>
+          </select>
+        </label>
+      </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px;">
         <button type="button" id="finMarkPaidBtn" class="primary">Marcar como pago</button>
         <button type="button" id="finToggleExemptMonthBtn" class="ghost">Isentar no mês</button>
