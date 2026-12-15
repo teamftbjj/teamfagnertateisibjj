@@ -342,6 +342,26 @@
             <div id="myPaymentNoticesContainer"></div>
           </div>
 
+          <!-- Check-in de Treino do Dia & Card para Redes Sociais -->
+          <div id="checkinTodayPanel" class="panel" style="margin-bottom:14px; border-color: rgba(212,175,55,0.45); background: linear-gradient(135deg, rgba(212,175,55,0.08), rgba(255,255,255,0.02));">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+              <div>
+                <h2 style="margin:0; color:#d4af37;">🥋 Check-in do Tatame</h2>
+                <p class="muted small" style="margin:4px 0 0 0;">Confirme sua presença no treino de hoje e compartilhe seu card.</p>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" id="btnDoCheckin" class="primary">🥋 Fazer Check-in de Hoje</button>
+                <div id="checkinShareBox" class="hidden">
+                  <button type="button" id="btnShareCheckinCard" class="ghost" style="border: 1px solid rgba(212,175,55,0.55); color: #d4af37; font-weight: 700;">
+                    📸 Compartilhar Card (Instagram)
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div id="checkinMessage" class="message" role="status"></div>
+            <div id="checkinsTodayList" style="margin-top:8px;"><div class="empty">Carregando check-ins de hoje...</div></div>
+          </div>
+
           <!-- Destaque de Subida de Faixa / Novas Graduações -->
           <div id="beltPromotionsPanel" class="panel" style="margin-bottom:14px; border-color: rgba(212,175,55,0.45); background: linear-gradient(135deg, rgba(212,175,55,0.08), rgba(255,255,255,0.02));">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
@@ -673,6 +693,34 @@
               <label>Data do evento<input id="pollEventDate" type="date" required></label>
               <button class="primary" type="submit">Publicar enquete</button>
             </form>
+
+            <!-- Relatório Mensal de Check-ins -->
+            <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12);">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px;">
+                <h3 style="margin: 0;">📊 Relatório Mensal de Check-ins</h3>
+                <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                  <input id="checkinReportMonth" type="month" style="width: auto;">
+                  <button type="button" id="btnRefreshCheckinReport" class="ghost" style="padding: 6px 12px; font-size: 0.85rem;">Atualizar</button>
+                </div>
+              </div>
+              <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; text-align: left;">
+                  <thead>
+                    <tr style="border-bottom: 1px solid var(--line);">
+                      <th style="padding: 8px;">Aluno</th>
+                      <th style="padding: 8px;">Faixa</th>
+                      <th style="padding: 8px;">Check-ins no mês</th>
+                      <th style="padding: 8px;">Último treino</th>
+                    </tr>
+                  </thead>
+                  <tbody id="checkinMonthlyReportTable">
+                    <tr>
+                      <td colspan="4" class="muted small" style="padding: 10px;">Carregando relatório mensal...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
 
             <div style="margin-top: 24px; padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12);">
               <h3 style="margin-bottom: 10px;">🎟️ Códigos de Convite para Cadastro</h3>

@@ -714,14 +714,20 @@ document.querySelectorAll('.nav-tab').forEach(nav => {
     document.querySelectorAll('.view-section').forEach(s => s.classList.add('hidden'));
     nav.classList.add('active');
     const view = nav.dataset.view;
-    if (view === 'home') document.getElementById('homeSection')?.classList.remove('hidden');
+    if (view === 'home') {
+      document.getElementById('homeSection')?.classList.remove('hidden');
+      carregarCheckinsHoje();
+    }
     if (view === 'profile') document.getElementById('profileSection')?.classList.remove('hidden');
     if (view === 'students') {
       document.getElementById('studentsSection')?.classList.remove('hidden');
       carregarAlunos();
     }
     if (view === 'adminRegister') document.getElementById('adminRegisterSection')?.classList.remove('hidden');
-    if (view === 'manage') document.getElementById('manageSection')?.classList.remove('hidden');
+    if (view === 'manage') {
+      document.getElementById('manageSection')?.classList.remove('hidden');
+      carregarRelatorioMensalCheckins();
+    }
     if (view === 'finance') {
       document.getElementById('financeSection')?.classList.remove('hidden');
       if (typeof carregarFinanceiro === 'function') carregarFinanceiro();
@@ -746,6 +752,459 @@ if (aboutWhatsappBtn) {
     window.open(`https://wa.me/${telefoneEquipe}?text=${texto}`, '_blank');
   });
 }
+
+// ==========================================
+// CHECK-IN DO DIA, CARD PARA INSTAGRAM E RELATÓRIO MENSAL
+// ==========================================
+let ultimoCheckinHojeObj = null;
+
+function obterDataLocalISO() {
+  const agora = new Date();
+  const ano = agora.getFullYear();
+  const mes = String(agora.getMonth() + 1).padStart(2, '0');
+  const dia = String(agora.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
+
+function obterMesAtualISO() {
+  const agora = new Date();
+  const ano = agora.getFullYear();
+  const mes = String(agora.getMonth() + 1).padStart(2, '0');
+  return `${ano}-${mes}`;
+}
+
+function atualizarVisibilidadeShareCheckin(checkinObj) {
+  const shareBox = document.getElementById('checkinShareBox');
+  if (!shareBox) return;
+
+  if (checkinObj) {
+    ultimoCheckinHojeObj = checkinObj;
+    shareBox.classList.remove('hidden');
+  } else {
+    ultimoCheckinHojeObj = null;
+    shareBox.classList.add('hidden');
+  }
+}
+
+function carregarImagemLocal(caminhos) {
+  const lista = Array.isArray(caminhos) ? caminhos : [caminhos];
+
+  return new Promise((resolve) => {
+    let idx = 0;
+
+    function tentarProximo() {
+      if (idx >= lista.length) {
+        resolve(null);
+        return;
+      }
+
+      const srcAtual = lista[idx++];
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => tentarProximo();
+      img.src = srcAtual;
+    }
+
+    tentarProximo();
+  });
+}
+
+function obterCorFaixaCanvas(faixaNome) {
+  const faixa = normalizarFaixa(faixaNome);
+  const mapaCores = {
+    'Branca': '#ffffff',
+    'Cinza e Branca': '#9ca3af',
+    'Cinza': '#9ca3af',
+    'Cinza e Preta': '#9ca3af',
+    'Amarela e Branca': '#ffcc00',
+    'Amarela': '#ffcc00',
+    'Amarela e Preta': '#ffcc00',
+    'Laranja e Branca': '#ff7f00',
+    'Laranja': '#ff7f00',
+    'Laranja e Preta': '#ff7f00',
+    'Verde e Branca': '#4cd137',
+    'Verde': '#4cd137',
+    'Verde e Preta': '#4cd137',
+    'Azul': '#1d4ed8',
+    'Roxa': '#7e22ce',
+    'Marrom': '#78350f',
+    'Preta': '#18181b',
+    'Coral': '#f97316',
+    'Vermelha': '#dc2626'
+  };
+  return mapaCores[faixa] || '#ffffff';
+}
+
+function desenharFaixaNoCard(ctx, faixaNome, centroX, topoY) {
+  const faixa = normalizarFaixa(faixaNome);
+  const corFaixa = obterCorFaixaCanvas(faixa);
+  const larguraFaixa = 620;
+  const alturaFaixa = 76;
+  const x = centroX - larguraFaixa / 2;
+
+  ctx.save();
+  ctx.fillStyle = corFaixa;
+  ctx.fillRect(x, topoY, larguraFaixa, alturaFaixa);
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(x, topoY, larguraFaixa, alturaFaixa);
+
+  const larguraPonta = 130;
+  const xPonta = x + larguraFaixa - larguraPonta;
+  ctx.fillStyle = '#111111';
+  ctx.fillRect(xPonta, topoY, larguraPonta, alturaFaixa);
+
+  let corListra = null;
+  if (faixa.endsWith('e Branca')) {
+    corListra = '#ffffff';
+  } else if (faixa.endsWith('e Preta')) {
+    corListra = '#d4af37';
+  }
+
+  if (corListra) {
+    ctx.fillStyle = corListra;
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(xPonta + 24 + i * 28, topoY + 10, 10, alturaFaixa - 20);
+    }
+  }
+
+  const textoEscuro = faixasClaras.includes(faixa);
+  ctx.fillStyle = textoEscuro ? '#111111' : '#ffffff';
+  ctx.font = 'bold 32px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    `FAIXA ${faixa.toUpperCase()}`,
+    x + (larguraFaixa - larguraPonta) / 2,
+    topoY + alturaFaixa / 2
+  );
+  ctx.restore();
+}
+
+async function gerarBlobCardCheckin(checkinObj) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1080;
+  canvas.height = 1350;
+  const ctx = canvas.getContext('2d');
+
+  const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  grad.addColorStop(0, '#141416');
+  grad.addColorStop(1, '#09090b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.strokeStyle = '#d4af37';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(42, 42, canvas.width - 84, canvas.height - 84);
+
+  const logoImg = await carregarImagemLocal([
+    './fagnertateise_logo.png',
+    './fagnertateise_logo.jpeg'
+  ]);
+
+  if (logoImg) {
+    const tamanhoLogo = 250;
+    const logoX = canvas.width / 2 - tamanhoLogo / 2;
+    const logoY = 95;
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(canvas.width / 2, logoY + tamanhoLogo / 2, tamanhoLogo / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(logoImg, logoX, logoY, tamanhoLogo, tamanhoLogo);
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.arc(canvas.width / 2, logoY + tamanhoLogo / 2, tamanhoLogo / 2, 0, Math.PI * 2);
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+  }
+
+  const nomeAluno = (checkinObj?.student_name || perfilAtualCache?.full_name || 'Atleta').toUpperCase();
+  const faixaAluno = normalizarFaixa(checkinObj?.belt || perfilAtualCache?.belt || 'Branca');
+  const dataHora = checkinObj?.checked_in_at
+    ? new Date(checkinObj.checked_in_at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+    : new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'alphabetic';
+
+  ctx.fillStyle = '#d4af37';
+  ctx.font = 'bold 34px sans-serif';
+  ctx.fillText('FAGNER TATEISI JIU-JITSU', canvas.width / 2, 420);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 68px sans-serif';
+  ctx.fillText('CHECK-IN CONFIRMADO', canvas.width / 2, 515);
+
+  ctx.fillStyle = '#d4af37';
+  ctx.font = 'bold 44px sans-serif';
+  ctx.fillText('OSS! 🥋', canvas.width / 2, 580);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 60px sans-serif';
+  ctx.fillText(nomeAluno, canvas.width / 2, 690);
+
+  desenharFaixaNoCard(ctx, faixaAluno, canvas.width / 2, 730);
+
+  ctx.fillStyle = '#d1d5db';
+  ctx.font = '34px sans-serif';
+  ctx.fillText(`Treino registrado em ${dataHora}`, canvas.width / 2, 895);
+
+  ctx.fillStyle = '#d4af37';
+  ctx.font = 'bold 30px sans-serif';
+  ctx.fillText('#JiuJitsu #BJJ #FagnerTateisi #TreinoPago', canvas.width / 2, 1210);
+
+  return new Promise((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), 'image/png', 0.95);
+  });
+}
+
+document.getElementById('btnShareCheckinCard')?.addEventListener('click', async () => {
+  if (!ultimoCheckinHojeObj) {
+    mostrarMensagem('checkinMessage', 'Faça o check-in de hoje primeiro para gerar o card.', 'error');
+    return;
+  }
+
+  const blob = await gerarBlobCardCheckin(ultimoCheckinHojeObj);
+  if (!blob) {
+    mostrarMensagem('checkinMessage', 'Não foi possível gerar a imagem do check-in.', 'error');
+    return;
+  }
+
+  const file = new File([blob], `checkin-${obterDataLocalISO()}.png`, { type: 'image/png' });
+
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({
+        title: 'Check-in de Treino — Fagner Tateisi Jiu-Jitsu',
+        text: 'Check-in feito hoje no tatame! Oss! 🥋',
+        files: [file]
+      });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+  mostrarMensagem('checkinMessage', 'Card baixado! Agora é só abrir o Instagram e postar no Story ou feed.', 'success');
+});
+
+async function carregarCheckinsHoje() {
+  const container = document.getElementById('checkinsTodayList');
+  const btnCheckin = document.getElementById('btnDoCheckin');
+  const hojeISO = obterDataLocalISO();
+
+  const { data: { session } } = await client.auth.getSession();
+  const currentUserId = session?.user?.id || null;
+
+  const { data, error } = await client
+    .from('check_ins')
+    .select('*')
+    .eq('checkin_date', hojeISO)
+    .order('checked_in_at', { ascending: false });
+
+  if (error) {
+    console.warn('Aviso ao carregar check_ins de hoje:', error.message);
+    if (container) {
+      container.innerHTML = '<div class="empty">Não foi possível carregar os check-ins de hoje.</div>';
+    }
+    return;
+  }
+
+  const lista = Array.isArray(data) ? data : [];
+  const meuCheckinHoje = currentUserId
+    ? lista.find((item) => String(item.user_id) === String(currentUserId)) || null
+    : null;
+
+  atualizarVisibilidadeShareCheckin(meuCheckinHoje);
+
+  if (btnCheckin) {
+    if (meuCheckinHoje) {
+      btnCheckin.textContent = '✅ Check-in feito hoje';
+      btnCheckin.disabled = true;
+    } else {
+      btnCheckin.textContent = '🥋 Fazer Check-in de Hoje';
+      btnCheckin.disabled = false;
+    }
+  }
+
+  if (!container) return;
+
+  if (lista.length === 0) {
+    container.innerHTML = '<div class="empty">Nenhum check-in registrado hoje ainda. Seja o primeiro!</div>';
+    return;
+  }
+
+  container.innerHTML = lista.map((chk) => {
+    const horaFmt = chk.checked_in_at
+      ? new Date(chk.checked_in_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      : '';
+    return `
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <strong>${escapeHtml(chk.student_name || 'Atleta')}</strong>
+          ${renderizarFaixaComListras(chk.belt || 'Branca')}
+        </div>
+        <small class="muted">${escapeHtml(horaFmt)}</small>
+      </div>
+    `;
+  }).join('');
+}
+
+const btnDoCheckinEl = document.getElementById('btnDoCheckin');
+if (btnDoCheckinEl) {
+  btnDoCheckinEl.addEventListener('click', async () => {
+    const { data: { session } } = await client.auth.getSession();
+    if (!session) {
+      mostrarMensagem('checkinMessage', 'Você precisa estar logado para fazer check-in.', 'error');
+      return;
+    }
+
+    const hojeISO = obterDataLocalISO();
+    const agoraIso = new Date().toISOString();
+    const nomeAtleta = perfilAtualCache?.full_name || session.user.email || 'Atleta';
+    const faixaAtleta = normalizarFaixa(perfilAtualCache?.belt || 'Branca');
+
+    btnDoCheckinEl.disabled = true;
+    btnDoCheckinEl.textContent = 'Registrando...';
+
+    const { data: inserido, error } = await client
+      .from('check_ins')
+      .insert([{
+        user_id: session.user.id,
+        student_name: nomeAtleta,
+        belt: faixaAtleta,
+        checkin_date: hojeISO,
+        checked_in_at: agoraIso
+      }])
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Erro ao registrar check-in:', error);
+      mostrarMensagem('checkinMessage', 'Erro ao registrar check-in: ' + error.message, 'error');
+      btnDoCheckinEl.disabled = false;
+      btnDoCheckinEl.textContent = '🥋 Fazer Check-in de Hoje';
+      return;
+    }
+
+    atualizarVisibilidadeShareCheckin(inserido || {
+      user_id: session.user.id,
+      student_name: nomeAtleta,
+      belt: faixaAtleta,
+      checkin_date: hojeISO,
+      checked_in_at: agoraIso
+    });
+
+    mostrarMensagem('checkinMessage', 'Check-in confirmado! Agora você já pode compartilhar no Instagram.', 'success');
+    await carregarCheckinsHoje();
+    if (perfilAtualCache?.role === 'admin') {
+      await carregarRelatorioMensalCheckins();
+    }
+  });
+}
+
+async function carregarRelatorioMensalCheckins() {
+  const tbody = document.getElementById('checkinMonthlyReportTable');
+  const monthInput = document.getElementById('checkinReportMonth');
+  if (!tbody) return;
+
+  if (monthInput && !monthInput.value) {
+    monthInput.value = obterMesAtualISO();
+  }
+  const mesRef = monthInput?.value || obterMesAtualISO();
+
+  const { data: { session } } = await client.auth.getSession();
+  if (!session) return;
+
+  const isAdmin = perfilAtualCache?.role === 'admin';
+  if (!isAdmin) {
+    tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 10px;">Acesso restrito a professor/administrador.</td></tr>';
+    return;
+  }
+
+  const [anoStr, mesStr] = mesRef.split('-');
+  const ano = parseInt(anoStr, 10);
+  const mes = parseInt(mesStr, 10);
+  const inicioMes = `${anoStr}-${mesStr}-01`;
+  const ultimoDia = new Date(ano, mes, 0).getDate();
+  const fimMes = `${anoStr}-${mesStr}-${String(ultimoDia).padStart(2, '0')}`;
+
+  const [resAlunos, resCheckins] = await Promise.all([
+    client.from('profiles').select('id, full_name, belt, is_active').neq('is_active', false).order('full_name', { ascending: true }),
+    client.from('check_ins').select('user_id, student_name, belt, checkin_date, checked_in_at').gte('checkin_date', inicioMes).lte('checkin_date', fimMes)
+  ]);
+
+  if (resAlunos.error || resCheckins.error) {
+    tbody.innerHTML = '<tr><td colspan="4" style="padding: 10px; color: #ff6b6b;">Erro ao carregar relatório mensal de check-ins.</td></tr>';
+    return;
+  }
+
+  const resumoPorAluno = new Map();
+
+  (resAlunos.data || []).forEach((aluno) => {
+    resumoPorAluno.set(String(aluno.id), {
+      studentName: aluno.full_name || 'Atleta',
+      belt: normalizarFaixa(aluno.belt || 'Branca'),
+      count: 0,
+      lastCheckin: null
+    });
+  });
+
+  (resCheckins.data || []).forEach((chk) => {
+    const key = String(chk.user_id);
+    if (!resumoPorAluno.has(key)) {
+      resumoPorAluno.set(key, {
+        studentName: chk.student_name || 'Atleta',
+        belt: normalizarFaixa(chk.belt || 'Branca'),
+        count: 0,
+        lastCheckin: null
+      });
+    }
+    const atual = resumoPorAluno.get(key);
+    atual.count += 1;
+    const dataRef = chk.checked_in_at || chk.checkin_date;
+    if (!atual.lastCheckin || new Date(dataRef) > new Date(atual.lastCheckin)) {
+      atual.lastCheckin = dataRef;
+    }
+  });
+
+  const linhas = [...resumoPorAluno.values()].sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return a.studentName.localeCompare(b.studentName, 'pt-BR');
+  });
+
+  if (linhas.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 10px;">Nenhum aluno encontrado.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = linhas.map((item) => {
+    const ultimoFmt = item.lastCheckin
+      ? new Date(item.lastCheckin).toLocaleDateString('pt-BR')
+      : '-';
+    return `
+      <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+        <td style="padding: 9px 8px;"><strong>${escapeHtml(item.studentName)}</strong></td>
+        <td style="padding: 9px 8px;">${renderizarFaixaComListras(item.belt)}</td>
+        <td style="padding: 9px 8px;"><span class="badge">${item.count} ${item.count === 1 ? 'treino' : 'treinos'}</span></td>
+        <td style="padding: 9px 8px;">${escapeHtml(ultimoFmt)}</td>
+      </tr>
+    `;
+  }).join('');
+}
+
+document.getElementById('checkinReportMonth')?.addEventListener('change', carregarRelatorioMensalCheckins);
+document.getElementById('btnRefreshCheckinReport')?.addEventListener('click', carregarRelatorioMensalCheckins);
 
 document.addEventListener('DOMContentLoaded', () => {
   const suMajorWeight = document.getElementById('suMajorWeight');
@@ -1185,6 +1644,7 @@ async function verificarSessao() {
     document.getElementById('logoutBtn')?.classList.remove('hidden');
     await carregarPerfil(session.user.id);
     sincronizarUsuarioOneSignal(session.user.id);
+    carregarCheckinsHoje();
     carregarMeusAvisosFinanceiros(session.user.id);
     carregarSubidasDeFaixa();
     carregarComunicados();
@@ -1427,6 +1887,7 @@ async function carregarPerfil(userId) {
     if (data.role === 'admin') {
       document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
       if (typeof carregarCodigosConvite === 'function') carregarCodigosConvite();
+      carregarRelatorioMensalCheckins();
     }
   }
 }
