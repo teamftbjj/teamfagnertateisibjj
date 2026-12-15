@@ -209,8 +209,11 @@ async function definirEstadoECidade(selectEstado, selectCidade, estadoValor = ''
         selectCidade.disabled = false;
         selectCidade.innerHTML = `<option value="${escapeHtml(cidadeLimpa)}">${escapeHtml(cidadeLimpa)}</option>`;
         selectCidade.value = cidadeLimpa;
+      } else {
+        selectCidade.innerHTML = '<option value="">Selecione o estado primeiro</option>';
+        selectCidade.disabled = true;
       }
-    } else if (cidadeLimpa) {
+    } else {
       selectCidade.value = cidadeLimpa;
     }
   }
@@ -235,6 +238,21 @@ function vincularSeletorEstadoCidade(estadoId, cidadeId) {
   } else if (cidadeEl && cidadeEl.tagName === 'SELECT') {
     cidadeEl.disabled = false;
   }
+}
+
+// ==========================================
+// CONTROLE UNIFORME DE MODAIS E ESTADO
+// ==========================================
+function exibirModal(modalEl) {
+  if (!modalEl) return;
+  modalEl.classList.remove('hidden');
+  modalEl.style.display = 'flex';
+}
+
+function ocultarModal(modalEl) {
+  if (!modalEl) return;
+  modalEl.classList.add('hidden');
+  modalEl.style.display = 'none';
 }
 
 // ==========================================
@@ -404,11 +422,24 @@ window.enviarTermosWhatsApp = function(nomeAluno, nomeResponsavel, telefone) {
   }
 
   const foneLimpo = telefone.replace(/\D/g, '');
+  if (!foneLimpo) {
+    alert('Telefone do responsável inválido.');
+    return;
+  }
+
   const numeroFinal = foneLimpo.startsWith('55') ? foneLimpo : '55' + foneLimpo;
 
-  const mensagem = `Olá ${nomeResponsavel || 'Responsável'}, tudo bem? Aqui é da Fagner Tateisi Jiu-Jitsu. Estamos enviando os documentos necessários para a matrícula/fichamento do(a) atleta *${nomeAluno}*:\n\n` +
-    `📄 *Termo de Responsabilidade:* \n${window.location.origin}/termo_responsabilidade_fagner_tateisi.pdf\n\n` +
-    `📋 *Ficha de Anamnese:* \n${window.location.origin}/ficha_anamnese_fagner_tateisi.pdf\n\n` +
+  const mensagem = `Olá ${nomeResponsavel || 'Responsável'}, tudo bem? Aqui é da Fagner Tateisi Jiu-Jitsu. Estamos enviando os documentos necessários para a matrícula/fichamento do(a) atleta *${nomeAluno}*:
+
+` +
+    `📄 *Termo de Responsabilidade:* 
+${window.location.origin}/termo_responsabilidade_fagner_tateisi.pdf
+
+` +
+    `📋 *Ficha de Anamnese:* 
+${window.location.origin}/ficha_anamnese_fagner_tateisi.pdf
+
+` +
     `Por favor, preencha, assine e nos devolva assim que possível. Oss! 🥋`;
 
   const urlWhatsApp = `https://wa.me/${numeroFinal}?text=${encodeURIComponent(mensagem)}`;
@@ -423,15 +454,11 @@ const closeAppTermsModalBtn = document.getElementById('closeAppTermsModalBtn');
 const openAppTermsBtns = document.querySelectorAll('.open-app-terms-btn');
 
 function abrirModalTermosApp() {
-  if (!appTermsModal) return;
-  appTermsModal.classList.remove('hidden');
-  appTermsModal.style.display = 'flex';
+  exibirModal(appTermsModal);
 }
 
 function fecharModalTermosApp() {
-  if (!appTermsModal) return;
-  appTermsModal.classList.add('hidden');
-  appTermsModal.style.display = 'none';
+  ocultarModal(appTermsModal);
 }
 
 if (openAppTermsBtns.length) {
@@ -576,7 +603,7 @@ function atualizarExibicaoAvatar(avatarUrl, fullName) {
 
   if (avatarUrl) {
     if (topAvatar) {
-      topAvatar.innerHTML = `<img src="${avatarUrl}" alt="Foto" style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit;">`;
+      topAvatar.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="Foto" style="width: 100%; height: 100%; object-fit: cover; border-radius: inherit;">`;
     }
     if (previewImg && fallbackDiv) {
       previewImg.src = avatarUrl;
@@ -597,6 +624,11 @@ const pAvatarInput = document.getElementById('pAvatarInput');
 const cropModal = document.getElementById('cropModal');
 const cropCanvas = document.getElementById('cropCanvas');
 const cropCtx = cropCanvas ? cropCanvas.getContext('2d') : null;
+
+// Garante estado inicial oculto caso o HTML possua display: flex inline
+if (cropModal) {
+  ocultarModal(cropModal);
+}
 
 function desenharCanvas() {
   if (!cropCtx || !cropCanvas || !imagemOriginal) return;
@@ -624,7 +656,7 @@ if (pAvatarInput) {
         offsetY = (cropCanvas.height - imagemOriginal.height * escala) / 2;
 
         desenharCanvas();
-        cropModal?.classList.remove('hidden');
+        exibirModal(cropModal);
       };
       imagemOriginal.src = ev.target.result;
     };
@@ -665,7 +697,7 @@ if (cropCanvas) {
 }
 
 document.getElementById('cancelCrop')?.addEventListener('click', () => {
-  cropModal?.classList.add('hidden');
+  ocultarModal(cropModal);
   if (pAvatarInput) pAvatarInput.value = '';
   arquivoFinalBlob = null;
 });
@@ -686,7 +718,7 @@ document.getElementById('confirmCrop')?.addEventListener('click', () => {
       fallbackDiv.classList.add('hidden');
     }
 
-    cropModal?.classList.add('hidden');
+    ocultarModal(cropModal);
   }, 'image/jpeg', 0.9);
 });
 
@@ -1400,7 +1432,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   const modal = document.getElementById('adminEditModal');
   if (modal) {
-    const closeModal = () => modal.classList.add('hidden');
+    const closeModal = () => {
+      modal.classList.add('hidden');
+      const delMsg = document.getElementById('adminDeleteStudentMessage');
+      const editMsg = document.getElementById('editModalMessage');
+      if (delMsg) { delMsg.textContent = ''; delMsg.className = 'message'; }
+      if (editMsg) { editMsg.textContent = ''; editMsg.className = 'message'; }
+    };
     document.getElementById('closeEditModal')?.addEventListener('click', closeModal);
     document.getElementById('cancelEditModal')?.addEventListener('click', closeModal);
   }
@@ -1425,6 +1463,9 @@ if (signupFormMajorEl) {
       mostrarMensagem('authMessage', 'Código de convite inválido, expirado ou já utilizado. Solicite um código ao professor.', 'error');
       return;
     }
+
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    if (btnSubmit) btnSubmit.disabled = true;
 
     const email = document.getElementById('suMajorEmail').value;
     const password = document.getElementById('suMajorPassword').value;
@@ -1456,6 +1497,8 @@ if (signupFormMajorEl) {
         }
       }
     });
+
+    if (btnSubmit) btnSubmit.disabled = false;
 
     if (error) {
       mostrarMensagem('authMessage', error.message, 'error');
@@ -1490,6 +1533,9 @@ if (signupFormMinorEl) {
       mostrarMensagem('authMessage', 'Código de convite inválido, expirado ou já utilizado. Solicite um código ao professor.', 'error');
       return;
     }
+
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    if (btnSubmit) btnSubmit.disabled = true;
 
     const guardian_email = document.getElementById('suMinorGuardianEmail').value;
     const email = guardian_email;
@@ -1528,6 +1574,8 @@ if (signupFormMinorEl) {
       }
     });
 
+    if (btnSubmit) btnSubmit.disabled = false;
+
     if (error) {
       mostrarMensagem('authMessage', error.message, 'error');
     } else {
@@ -1563,6 +1611,9 @@ const adminRegisterForm = document.getElementById('adminRegisterForm');
 if (adminRegisterForm) {
   adminRegisterForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    if (btnSubmit) btnSubmit.disabled = true;
+
     const email = document.getElementById('admRegEmail')?.value || '';
     const password = document.getElementById('admRegPassword')?.value || '';
     const full_name = document.getElementById('admRegName')?.value || '';
@@ -1591,6 +1642,8 @@ if (adminRegisterForm) {
       }
     });
 
+    if (btnSubmit) btnSubmit.disabled = false;
+
     if (error) {
       console.error("Detalhes do erro no cadastro admin:", error);
       mostrarMensagem('admRegMessage', error.message, 'error');
@@ -1606,6 +1659,9 @@ if (adminRegisterForm) {
       }
 
       adminRegisterForm.reset();
+      document.getElementById('admRegGuardianNameWrap')?.classList.add('hidden');
+      document.getElementById('admRegGuardianPhoneWrap')?.classList.add('hidden');
+      document.getElementById('admRegHealthDetailsWrap')?.classList.add('hidden');
       await definirEstadoECidade(document.getElementById('admRegState'), document.getElementById('admRegCity'), '', '');
       if (typeof carregarAlunos === 'function') carregarAlunos();
     }
@@ -1616,10 +1672,15 @@ const loginFormEl = document.getElementById('loginForm');
 if (loginFormEl) {
   loginFormEl.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    if (btnSubmit) btnSubmit.disabled = true;
+
     const email = document.getElementById('loginEmail').value;
     const password = document.getElementById('loginPassword').value;
 
-    const { data, error } = await client.auth.signInWithPassword({ email, password });
+    const { error } = await client.auth.signInWithPassword({ email, password });
+    if (btnSubmit) btnSubmit.disabled = false;
+
     if (error) {
       mostrarMensagem('authMessage', error.message, 'error');
     } else {
@@ -1823,7 +1884,7 @@ async function carregarSubidasDeFaixa() {
 let perfilAtualCache = null;
 
 async function carregarPerfil(userId) {
-  const { data, error } = await client.from('profiles').select('*').eq('id', userId).single();
+  const { data } = await client.from('profiles').select('*').eq('id', userId).single();
   if (data) {
     perfilAtualCache = data;
     const welcomeEl = document.getElementById('welcomeName');
@@ -1868,7 +1929,7 @@ async function carregarPerfil(userId) {
       wrapTermo?.classList.remove('hidden');
       if (statusTermo) {
         if (data.termo_assinado_url) {
-          statusTermo.innerHTML = `✅ Documento enviado! <a href="${data.termo_assinado_url}" target="_blank" style="color: #d4af37; text-decoration: underline;">Ver arquivo atual</a>`;
+          statusTermo.innerHTML = `✅ Documento enviado! <a href="${escapeHtml(data.termo_assinado_url)}" target="_blank" style="color: #d4af37; text-decoration: underline;">Ver arquivo atual</a>`;
         } else {
           statusTermo.innerHTML = `<span style="color: #e74c3c;">⚠️ Nenhum termo assinado enviado ainda.</span>`;
         }
@@ -2234,7 +2295,7 @@ async function carregarEnquetes() {
 
     let listaVotantesHtml = '';
     if (isAdmin) {
-      const nomesVotantes = pollVotes.map(v => v.profiles?.full_name || v.profiles?.name || 'Atleta').join(', ') || 'Nenhum voto ainda.';
+      const nomesVotantes = pollVotes.map(v => escapeHtml(v.profiles?.full_name || v.profiles?.name || 'Atleta')).join(', ') || 'Nenhum voto ainda.';
       listaVotantesHtml = `
         <div style="margin-top: 10px; font-size: 0.85rem; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 6px;">
           <strong>🛡️ Alunos confirmados (${totalVotos}):</strong> <span style="color: #ccc;">${nomesVotantes}</span>
@@ -2258,7 +2319,7 @@ async function carregarEnquetes() {
     return `
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; margin-bottom: 12px;">
         <h3 style="margin: 0 0 5px 0; color: #fff;">${escapeHtml(poll.title)}</h3>
-        <p style="margin: 0 0 10px 0; color: #d4af37; font-size: 0.9rem;">📅 ${dataFormatada}</p>
+        <p style="margin: 0 0 10px 0; color: #d4af37; font-size: 0.9rem;">📅 ${escapeHtml(dataFormatada)}</p>
         <p style="margin: 0 0 12px 0; font-size: 0.9rem; color: #aaa;">Total de confirmações: <strong>${totalVotos}</strong></p>
 
         <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
@@ -2446,12 +2507,12 @@ async function carregarAniversariantesDoMes() {
 
   container.innerHTML = aniversariantes.map(p => {
     const dia = String(p.birth_date).split('-')[2]?.slice(0, 2) || '';
-    const nome = typeof escapeHtml === 'function' ? escapeHtml(p.full_name || 'Aluno') : (p.full_name || 'Aluno');
-    const faixa = typeof escapeHtml === 'function' ? escapeHtml(normalizarFaixa(p.belt)) : normalizarFaixa(p.belt);
+    const nome = escapeHtml(p.full_name || 'Aluno');
+    const faixa = escapeHtml(normalizarFaixa(p.belt));
 
     return `
       <div style="background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); font-size: 0.9rem; margin-bottom: 6px;">
-        <strong style="color: #d4af37;">Dia ${dia}</strong> • ${nome} <span class="muted small">(${faixa})</span>
+        <strong style="color: #d4af37;">Dia ${escapeHtml(dia)}</strong> • ${nome} <span class="muted small">(${faixa})</span>
       </div>
     `;
   }).join('');
@@ -2632,9 +2693,9 @@ async function carregarAlunos() {
 
       const ehMenor = idadeNum !== null && idadeNum !== '' && idadeNum < 18;
       const foneResp = s.guardian_phone || s.phone || '';
-      const nomeAlunoSafe = (s.full_name || '').replace(/'/g, "\\'");
-      const nomeRespSafe = (s.guardian_name || 'Responsável').replace(/'/g, "\\'");
-      const foneRespSafe = String(foneResp).replace(/'/g, "\\'");
+      const nomeAlunoSafe = (s.full_name || '').replace(/'/g, "\'");
+      const nomeRespSafe = (s.guardian_name || 'Responsável').replace(/'/g, "\'");
+      const foneRespSafe = String(foneResp).replace(/'/g, "\'");
 
       const botaoWhatsAppMenor = ehMenor ? `
         <button type="button"
@@ -2652,17 +2713,17 @@ async function carregarAlunos() {
             <strong style="${estiloTexto}">${escapeHtml(s.full_name || 'Sem nome')}</strong>
             ${s.has_health_issue ? '<span title="Possui observação de saúde" style="margin-left:4px;">⚕️</span>' : ''}
             ${s.photo_authorization === false ? '<span title="Não autoriza fotos nas redes sociais" style="margin-left:4px;">🚫📷</span>' : ''}
-            <br><small style="${precisaTextoPreto ? 'color: #333333 !important;' : ''}" class="muted">${s.sex || ''} ${s.role === 'admin' ? '• 🛡️ Prof' : ''}</small>
+            <br><small style="${precisaTextoPreto ? 'color: #333333 !important;' : ''}" class="muted">${escapeHtml(s.sex || '')} ${s.role === 'admin' ? '• 🛡️ Prof' : ''}</small>
             ${botaoWhatsAppMenor ? `<br>${botaoWhatsAppMenor}` : ''}
           </td>
           <td style="${estiloTexto}">${escapeHtml(s.city || '-')}</td>
-          <td style="${estiloTexto}">Dia ${s.due_day || 10}</td>
+          <td style="${estiloTexto}">Dia ${escapeHtml(s.due_day || 10)}</td>
           <td>
             ${renderizarFaixaComListras(faixa)}
-            <small style="${precisaTextoPreto ? 'color: #000000 !important; font-weight: 700;' : ''}">(${s.degree || 0}º)</small>
+            <small style="${precisaTextoPreto ? 'color: #000000 !important; font-weight: 700;' : ''}">(${escapeHtml(s.degree || 0)}º)</small>
           </td>
-          <td style="${estiloTexto}">${idade}</td>
-          <td style="${estiloTexto}">${pesoStr}</td>
+          <td style="${estiloTexto}">${escapeHtml(idade)}</td>
+          <td style="${estiloTexto}">${escapeHtml(pesoStr)}</td>
         </tr>
       `;
     }).join('');
@@ -3080,7 +3141,7 @@ function renderizarTabelaFinanceiro() {
           ${menorTag}
         </td>
         <td style="padding: 10px 8px;">${escapeHtml(valorExibido)}</td>
-        <td style="padding: 10px 8px;">Dia ${info.dueDay}</td>
+        <td style="padding: 10px 8px;">Dia ${escapeHtml(info.dueDay)}</td>
         <td style="padding: 10px 8px;">
           <span style="color: ${info.statusColor}; font-weight: 700;">${escapeHtml(info.statusLabel)}</span>
         </td>
@@ -3156,7 +3217,7 @@ function renderizarTabelaReceitasExtras() {
           <strong>${escapeHtml(r.description)}</strong>
         </td>
         <td style="padding: 9px 8px;">${escapeHtml(r.studentName)}</td>
-        <td style="padding: 9px 8px;">${r.quantity || 1}</td>
+        <td style="padding: 9px 8px;">${escapeHtml(r.quantity || 1)}</td>
         <td style="padding: 9px 8px;">
           <strong>${formatarMoedaBRL(r.amount)}</strong><br>
           <small>${statusBadge}</small>
@@ -3397,12 +3458,12 @@ document.getElementById('financeExportCsvBtn')?.addEventListener('click', () => 
   });
 
   const blob = new Blob(['\uFEFF' + linhas.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `financeiro_${mesRef}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+const url = URL.createObjectURL(blob);
+const a = document.createElement('a');
+a.href = url;
+a.download = `financeiro_${mesRef}.csv`;
+a.click();
+URL.revokeObjectURL(url);
 });
 
 window.abrirModalFinanceiro = async function(studentId) {
@@ -3422,6 +3483,9 @@ window.abrirModalFinanceiro = async function(studentId) {
     const el = document.getElementById(id);
     if (el) el.textContent = txt;
   };
+
+  const finMsgEl = document.getElementById('finModalMessage');
+  if (finMsgEl) { finMsgEl.textContent = ''; finMsgEl.className = 'message'; }
 
   document.getElementById('finModalStudentId').value = aluno.id;
   setText('finModalStudentName', aluno.full_name || 'Aluno');
@@ -3495,16 +3559,14 @@ window.abrirModalFinanceiro = async function(studentId) {
 
   const modal = document.getElementById('financeDetailModal');
   if (modal) {
-    modal.classList.remove('hidden');
-    modal.style.display = 'flex';
+    exibirModal(modal);
   }
 };
 
 function fecharModalFinanceiro() {
   const modal = document.getElementById('financeDetailModal');
   if (!modal) return;
-  modal.classList.add('hidden');
-  modal.style.display = 'none';
+  ocultarModal(modal);
   alunoFinanceiroSelecionado = null;
 }
 
@@ -3847,7 +3909,10 @@ window.abrirModalEdicao = async function(userId) {
   setVal('editPhotoAuth', data.photo_authorization === false ? 'false' : 'true');
 
   const msgEl = document.getElementById('editModalMessage');
-  if (msgEl) msgEl.textContent = '';
+  if (msgEl) { msgEl.textContent = ''; msgEl.className = 'message'; }
+
+  const delMsgEl = document.getElementById('adminDeleteStudentMessage');
+  if (delMsgEl) { delMsgEl.textContent = ''; delMsgEl.className = 'message'; }
 
   const adminModal = document.getElementById('adminEditModal');
   if (adminModal) {
@@ -3859,6 +3924,9 @@ const adminEditForm = document.getElementById('adminEditForm');
 if (adminEditForm) {
   adminEditForm.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const btnSubmit = e.target.querySelector('button[type="submit"]');
+    if (btnSubmit) btnSubmit.disabled = true;
+
     const userId = document.getElementById('editUserId')?.value;
     const has_health_issue = document.getElementById('editHealthIssue')?.value === 'true';
     const faixaNova = normalizarFaixa(document.getElementById('editBelt')?.value || 'Branca');
@@ -3892,6 +3960,7 @@ if (adminEditForm) {
     const grauAnterior = alunoEdicaoCache?.degree;
 
     const { error } = await client.from('profiles').update(updates).eq('id', userId);
+    if (btnSubmit) btnSubmit.disabled = false;
 
     if (error) {
       console.error("Detalhes do erro do Supabase:", error);
@@ -4130,7 +4199,7 @@ async function carregarCodigosConvite() {
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); padding: 8px 12px; border-radius: 8px;">
         <div>
           <strong style="color: #d4af37; letter-spacing: 1px; font-size: 0.95rem;">${escapeHtml(item.code)}</strong>
-          <span class="muted small" style="margin-left: 8px;">${tipoUso}${obs}</span>
+          <span class="muted small" style="margin-left: 8px;">${escapeHtml(tipoUso)}${obs}</span>
           <div style="font-size: 0.78rem; margin-top: 2px;">${statusBadge}</div>
         </div>
         <div style="display: flex; gap: 6px; flex-wrap: wrap;">
@@ -4305,18 +4374,26 @@ if (btnSalvarNovaSenha) {
   });
 }
 
-// ==========================================
+// =====================================================================
 // INTEGRAÇÃO AUXILIAR COM ONESIGNAL (OPCIONAL)
-// ==========================================
+// =====================================================================
+const ONESIGNAL_ALLOWED_HOSTS = ['teamfagnertateisibjj.teamftbjj.workers.dev'];
+
+function isOneSignalDomainAllowed() {
+  return ONESIGNAL_ALLOWED_HOSTS.includes(window.location.hostname);
+}
+
 function executarComOneSignal(callback) {
+  if (!isOneSignalDomainAllowed()) return;
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   window.OneSignalDeferred.push(async function(OneSignal) {
+    if (!OneSignal || typeof OneSignal.login !== 'function') return;
     await callback(OneSignal);
   });
 }
 
 async function sincronizarUsuarioOneSignal(userId) {
-  if (!userId) return;
+  if (!userId || !isOneSignalDomainAllowed()) return;
   executarComOneSignal(async (OneSignal) => {
     try {
       await OneSignal.login(String(userId));
