@@ -994,6 +994,95 @@ async function gerarBlobCardCheckin(checkinObj) {
   });
 }
 
+let previewCardUrlAtual = null;
+
+function obterOuCriarModalPreviewCardCheckin() {
+  let modal = document.getElementById('modalPreviewCardCheckin');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'modalPreviewCardCheckin';
+    modal.className = 'modal hidden';
+    modal.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px;';
+    modal.innerHTML = `
+      <div style="background:#18181b;border:1px solid #27272a;border-radius:16px;max-width:420px;width:100%;padding:16px;text-align:center;">
+        <h3 style="margin:0 0 12px;color:#fff;font-size:16px;">Card de Check-in</h3>
+        <img id="imgPreviewCardCheckin" alt="Card de Check-in" style="width:100%;max-height:65vh;object-fit:contain;border-radius:12px;background:#09090b;" />
+        <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap;">
+          <button id="btnCompartilharNativoCard" type="button" class="primary" style="padding:8px 14px;border-radius:8px;cursor:pointer;">Compartilhar</button>
+          <a id="btnBaixarCardCheckin" download="checkin.png" class="ghost" style="padding:8px 14px;border-radius:8px;text-decoration:none;border:1px solid rgba(255,255,255,0.2);color:#fff;">Baixar</a>
+          <button id="btnFecharPreviewCard" type="button" class="ghost" style="padding:8px 14px;border-radius:8px;cursor:pointer;">Fechar</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+  }
+  return modal;
+}
+
+function abrirPreviewCardCheckin(blob, nomeArquivo = 'checkin.png') {
+  if (previewCardUrlAtual) {
+    URL.revokeObjectURL(previewCardUrlAtual);
+    previewCardUrlAtual = null;
+  }
+
+  const url = URL.createObjectURL(blob);
+  previewCardUrlAtual = url;
+
+  const modal = obterOuCriarModalPreviewCardCheckin();
+  const img = document.getElementById('imgPreviewCardCheckin');
+  const btnBaixar = document.getElementById('btnBaixarCardCheckin');
+  const btnCompartilhar = document.getElementById('btnCompartilharNativoCard');
+  const btnFechar = document.getElementById('btnFecharPreviewCard');
+
+  if (img) img.src = url;
+  if (btnBaixar) {
+    btnBaixar.href = url;
+    btnBaixar.download = nomeArquivo;
+  }
+
+  modal.classList.remove('hidden');
+  modal.style.display = 'flex';
+
+  const fecharModal = () => {
+    modal.style.display = 'none';
+    modal.classList.add('hidden');
+    if (previewCardUrlAtual) {
+      URL.revokeObjectURL(previewCardUrlAtual);
+      previewCardUrlAtual = null;
+    }
+  };
+
+  if (btnCompartilhar) {
+    btnCompartilhar.onclick = async () => {
+      const file = new File([blob], nomeArquivo, { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: 'Check-in de Treino — Fagner Tateisi Jiu-Jitsu',
+            text: 'Check-in feito hoje no tatame! Oss! 🥋'
+          });
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            btnBaixar?.click();
+          }
+        }
+      } else {
+        btnBaixar?.click();
+        mostrarMensagem('checkinMessage', 'Card baixado! Agora é só abrir o Instagram e postar no Story ou feed.', 'success');
+      }
+    };
+  }
+
+  if (btnFechar) {
+    btnFechar.onclick = fecharModal;
+  }
+
+  modal.onclick = (e) => {
+    if (e.target === modal) fecharModal();
+  };
+}
+
 document.getElementById('btnShareCheckinCard')?.addEventListener('click', async () => {
   if (!ultimoCheckinHojeObj) {
     mostrarMensagem('checkinMessage', 'Faça o check-in de hoje primeiro para gerar o card.', 'error');
@@ -1006,28 +1095,7 @@ document.getElementById('btnShareCheckinCard')?.addEventListener('click', async 
     return;
   }
 
-  const file = new File([blob], `checkin-${obterDataLocalISO()}.png`, { type: 'image/png' });
-
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try {
-      await navigator.share({
-        title: 'Check-in de Treino — Fagner Tateisi Jiu-Jitsu',
-        text: 'Check-in feito hoje no tatame! Oss! 🥋',
-        files: [file]
-      });
-      return;
-    } catch (err) {
-      if (err && err.name === 'AbortError') return;
-    }
-  }
-
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = file.name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
-  mostrarMensagem('checkinMessage', 'Card baixado! Agora é só abrir o Instagram e postar no Story ou feed.', 'success');
+  abrirPreviewCardCheckin(blob, `checkin-${obterDataLocalISO()}.png`);
 });
 
 async function carregarCheckinsHoje() {
