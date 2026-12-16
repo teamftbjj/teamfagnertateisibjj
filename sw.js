@@ -1,5 +1,6 @@
 importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
-const CACHE = "ftbjj-v5";
+
+const CACHE = "ftbjj-v6";
 const ASSETS = [
   "./",
   "./index.html",
@@ -11,9 +12,11 @@ const ASSETS = [
 ];
 
 self.addEventListener("install", (e) => {
-  self.skipWaiting();
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(ASSETS))
+    caches
+      .open(CACHE)
+      .then((c) => c.addAll(ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -26,6 +29,7 @@ self.addEventListener("activate", (e) => {
           keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))
         )
       )
+      .then(() => self.clients.claim())
   );
 });
 
