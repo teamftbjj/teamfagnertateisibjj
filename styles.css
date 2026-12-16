@@ -537,15 +537,17 @@ background: rgba(212, 175, 55, 0.16);
 }
 
 .id-card {
-position: relative;
-overflow: hidden;
-max-width: 560px;
-margin: 0 auto;
-border-radius: 20px;
-padding: 22px 24px;
-background: linear-gradient(135deg, #1b1b20 0%, #131317 55%, #231b10 100%);
-border: 1px solid rgba(212, 175, 55, 0.52);
-box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  max-width: 460px; /* ou 520px */
+  aspect-ratio: 85.6 / 53.98;
+  margin: 0 auto;
+  border-radius: 14px;
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .id-card::before {
@@ -587,13 +589,13 @@ gap: 12px;
 }
 
 .id-card-brand img {
-width: 44px;
-height: 44px;
-object-fit: contain;
-border-radius: 10px;
-background: rgba(255, 255, 255, 0.96);
-padding: 3px;
-border: 1px solid rgba(212, 175, 55, 0.5);
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 50%;
+  background: #ffffff;
+  padding: 2px;
+  border: 2px solid var(--gold);
 }
 
 .id-card-brand strong {
@@ -809,78 +811,170 @@ font-size: 1.45rem;
 }
 }
 
-/* Impressão / Salvar PDF: exibe apenas a carteirinha */
+/* Impressão / Salvar PDF: exibe apenas a carteirinha no tamanho padrão */
 @media print {
-@page {
-margin: 12mm;
-}
+  @page {
+    size: auto;
+    margin: 10mm;
+  }
 
-body,
-body.printing-credential {
-background: #ffffff !important;
-color: #111113 !important;
-margin: 0 !important;
-padding: 0 !important;
-}
+  body,
+  body.printing-credential {
+    background: #ffffff !important;
+    color: #111113 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 
-body > *:not(.app-shell) {
-display: none !important;
-}
+  body > *:not(.app-shell) {
+    display: none !important;
+  }
 
-.app-shell {
-max-width: 100% !important;
-width: 100% !important;
-margin: 0 !important;
-padding: 0 !important;
-}
+  .app-shell {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 
-.topbar,
-#pwaUpdateBanner,
-#authView,
-#appView > .panel,
-.view-section:not(#credentialSection),
-.credential-header,
-.credential-print-btn,
-footer,
-.toast {
-display: none !important;
-}
+  .topbar,
+  #pwaUpdateBanner,
+  #authView,
+  #appView > header,
+  #appView > nav,
+  #appView > .panel,
+  .welcome-row,
+  .nav-tabs,
+  .view-section:not(#credentialSection),
+  .credential-header,
+  .credential-print-btn,
+  footer,
+  .toast {
+    display: none !important;
+  }
 
-#appView,
-#credentialSection {
-display: block !important;
-margin: 0 !important;
-padding: 0 !important;
-}
+  #appView,
+  #credentialSection,
+  .credential-panel {
+    display: block !important;
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 
-.credential-panel {
-background: #ffffff !important;
-border: none !important;
-box-shadow: none !important;
-padding: 0 !important;
-margin: 0 !important;
-}
+  .id-card {
+    width: 85.6mm !important;
+    min-height: 53.98mm !important;
+    height: auto !important;
+    max-width: 85.6mm !important;
+    margin: 0 auto !important;
+    padding: 3mm 3.5mm !important;
+    border-radius: 3mm !important;
+    box-sizing: border-box !important;
+    background: linear-gradient(135deg, #1b1b20 0%, #131317 55%, #231b10 100%) !important;
+    color: #f4f4f5 !important;
+    border: 1.5px solid #d4af37 !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
 
-.id-card {
-max-width: 100% !important;
-width: 100% !important;
-margin: 0 auto !important;
-background: linear-gradient(135deg, #1b1b20 0%, #131317 55%, #231b10 100%) !important;
-color: #f4f4f5 !important;
-border: 1.5px solid #d4af37 !important;
-box-shadow: none !important;
--webkit-print-color-adjust: exact !important;
-print-color-adjust: exact !important;
-break-inside: avoid;
-page-break-inside: avoid;
-}
+  .id-card-top {
+    padding-bottom: 1.5mm !important;
+    gap: 2mm !important;
+  }
 
-.id-card *,
-.id-card *::before,
-.id-card *::after {
--webkit-print-color-adjust: exact !important;
-print-color-adjust: exact !important;
-}
+  .id-card-brand img {
+    width: 7mm !important;
+    height: 7mm !important;
+    padding: 0.5mm !important;
+  }
+
+  .id-card-brand strong {
+    font-size: 7.5pt !important;
+    line-height: 1.05 !important;
+  }
+
+  .id-card-brand span {
+    font-size: 5pt !important;
+    line-height: 1.1 !important;
+  }
+
+  .id-card-badge {
+    font-size: 5.5pt !important;
+    padding: 0.8mm 2mm !important;
+  }
+
+  .id-card-body {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 2.5mm !important;
+    padding: 2mm 0 !important;
+  }
+
+  .id-card-photo-wrap img,
+  .id-card-photo-wrap .avatar {
+    width: 15mm !important;
+    height: 15mm !important;
+    border-radius: 2mm !important;
+  }
+
+  .id-card-info {
+    min-width: 0 !important;
+    flex: 1 !important;
+  }
+
+  .id-card-info h3 {
+    font-size: 9pt !important;
+    margin-bottom: 1mm !important;
+  }
+
+  .id-card-belt {
+    font-size: 6pt !important;
+    padding: 0.6mm 1.8mm !important;
+    margin-bottom: 1.5mm !important;
+  }
+
+  .id-card-meta {
+    gap: 1mm !important;
+  }
+
+  .id-card-meta > div {
+    padding: 1mm 1.8mm !important;
+    border-radius: 1.2mm !important;
+  }
+
+  .id-card-meta small {
+    font-size: 4.8pt !important;
+    margin-bottom: 0.3mm !important;
+  }
+
+  .id-card-meta strong {
+    font-size: 6.5pt !important;
+  }
+
+  .id-card-footer {
+    padding-top: 1.5mm !important;
+    font-size: 5.2pt !important;
+    gap: 1.5mm !important;
+  }
+
+  .id-card-footer #credIdCode {
+    font-size: 5.2pt !important;
+  }
+
+  .id-card *,
+  .id-card *::before,
+  .id-card *::after {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
 }
 
 /* Estilização da Janela Modal de Edição (Popup Flutuante) */
