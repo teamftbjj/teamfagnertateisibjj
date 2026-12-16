@@ -34,6 +34,12 @@
       <button id="logoutBtn" class="ghost hidden">Sair</button>
     </header>
 
+    <!-- Banner suave de atualização do PWA -->
+    <div id="pwaUpdateBanner" class="hidden" style="margin-bottom: 12px; padding: 10px 14px; border-radius: 10px; background: rgba(212, 175, 55, 0.14); border: 1px solid rgba(212, 175, 55, 0.5); justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+      <span style="font-size: 0.88rem; font-weight: 600;">✨ Nova versão do aplicativo disponível.</span>
+      <button type="button" id="btnApplyPwaUpdate" class="primary" style="padding: 6px 12px; font-size: 0.85rem;">Atualizar agora</button>
+    </div>
+
     <main>
       <section id="authView" class="auth-layout">
         <div class="hero">
@@ -333,6 +339,7 @@
           <nav style="display:flex; gap:8px; flex-wrap:wrap; margin-top:16px;">
             <button type="button" class="nav-tab active" data-view="home">Início</button>
             <button type="button" class="nav-tab" data-view="profile">Meu perfil</button>
+            <button type="button" class="nav-tab" data-view="credential">Carteirinha</button>
             <button type="button" class="nav-tab" data-view="students">Alunos</button>
             <button type="button" class="nav-tab admin-only hidden" data-view="adminRegister">Cadastrar aluno</button>
             <button type="button" class="nav-tab admin-only hidden" data-view="manage">Painel do professor</button>
@@ -356,7 +363,12 @@
               </div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <button type="button" id="btnDoCheckin" class="primary">🥋 Fazer Check-in de Hoje</button>
-                <div id="checkinShareBox" class="hidden">
+                <div id="checkinShareBox" class="hidden" style="gap:8px; flex-wrap:wrap; align-items:center;">
+                  <select id="checkinCardTheme" style="width: auto; padding: 6px 10px; font-size: 0.85rem;" title="Estilo do card">
+                    <option value="gold">Estilo: Clássico Dourado</option>
+                    <option value="nogi">Estilo: No-Gi / Tatame</option>
+                    <option value="comp">Estilo: Foco Competição</option>
+                  </select>
                   <button type="button" id="btnShareCheckinCard" class="ghost" style="border: 1px solid rgba(212,175,55,0.55); color: #d4af37; font-weight: 700;">
                     📸 Compartilhar Card
                   </button>
@@ -536,6 +548,54 @@
                 🗑️ Excluir meu cadastro
               </button>
               <div id="deleteAccountMessage" class="message" role="status"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Seção Carteirinha Digital do Atleta -->
+        <section id="credentialSection" class="view-section hidden">
+          <div class="panel credential-panel">
+            <div class="credential-header">
+              <div>
+                <span class="credential-kicker">CREDENCIAL OFICIAL • TEAM FT</span>
+                <h2 style="margin: 2px 0 0 0;">Carteirinha Digital do Atleta</h2>
+                <p class="muted small" style="margin: 4px 0 0 0;">Identificação oficial dentro da equipe.</p>
+              </div>
+              <button type="button" id="btnPrintCredential" class="ghost credential-print-btn">🖨️ Imprimir / Salvar PDF</button>
+            </div>
+
+            <div id="digitalCredentialCard" class="id-card">
+              <div class="id-card-glow" aria-hidden="true"></div>
+
+              <div class="id-card-top">
+                <div class="id-card-brand">
+                  <img src="fagnertateise_logo.png" alt="Logo Fagner Tateisi BJJ">
+                  <div>
+                    <strong>FAGNER TATEISI BJJ</strong>
+                    <span>JIU-JITSU • IDENTIFICAÇÃO DE ATLETA</span>
+                  </div>
+                </div>
+                <span id="credStatusBadge" class="id-card-badge active">ATIVO</span>
+              </div>
+
+              <div class="id-card-body">
+                <div class="id-card-photo-wrap">
+                  <img id="credPhotoImg" class="hidden" alt="Foto do atleta">
+                  <div id="credPhotoFallback" class="avatar">FT</div>
+                </div>
+                <div class="id-card-info">
+                  <h3 id="credName">Nome do Atleta</h3>
+                  <div id="credBeltLine" class="id-card-belt">Faixa Branca • 0º Grau</div>
+                  <div class="id-card-meta">
+                    <div><small>CIDADE / UF</small><strong id="credLocation">—</strong></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="id-card-footer">
+                <span>Team Fagner Tateisi • Uso interno e eventos</span>
+                <span id="credIdCode">ID: —</span>
+              </div>
             </div>
           </div>
         </section>
@@ -786,7 +846,7 @@
               <div style="background: rgba(155, 89, 182, 0.08); border: 1px solid rgba(155, 89, 182, 0.35); border-radius: 8px; padding: 10px 12px;">
                 <span class="muted small" style="display: block;">Despesas / Saldo Líquido</span>
                 <strong id="financeSummaryExpensesAmount" style="font-size: 1.05rem; color: #ff6b6b;">R$ 0,00</strong>
-                <small id="financeSummaryNetBalance" style="display: block; font-size: 0.78rem; font-weight: 700; color: #2ecc71;">Saldo: R$ 0,00</small>
+                <small id="financeSummaryNetBalance" class="muted" style="display: block; font-size: 0.78rem; font-weight: 700; color: #2ecc71;">Saldo: R$ 0,00</small>
               </div>
             </div>
 
@@ -1063,7 +1123,7 @@
   </div>
 
   <!-- Modal Recorte de Avatar -->
-  <div id="cropModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 16px;">
+  <div id="cropModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 16px;">
     <div class="panel" style="max-width: 380px; width: 100%; text-align: center;">
       <h3 style="margin-top: 0;">Ajustar foto do perfil</h3>
       <canvas id="cropCanvas" width="260" height="260" style="border: 1px solid var(--line); border-radius: 50%; cursor: grab; margin: 10px auto; display: block;"></canvas>

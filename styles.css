@@ -10,6 +10,8 @@
 --red: #d9272e;
 --red2: #a9141c;
 --green: #39c77a;
+--gold: #d4af37;
+--gold-soft: rgba(212, 175, 55, 0.16);
 }
 
 *{
@@ -235,6 +237,10 @@ color: white;
 border-radius: 8px;
 padding: 9px 15px;
 cursor: pointer;
+text-decoration: none;
+display: inline-flex;
+align-items: center;
+gap: 6px;
 transition: 0.2s;
 }
 
@@ -489,6 +495,247 @@ transition: .2s;
 opacity: 1;
 }
 
+/* Carteirinha Digital do Atleta — Visual Moderno */
+.credential-panel {
+background: radial-gradient(circle at top right, rgba(217, 39, 46, 0.14), transparent 45%),
+            radial-gradient(circle at bottom left, rgba(212, 175, 55, 0.12), transparent 48%),
+            linear-gradient(155deg, #17171b 0%, #101013 100%);
+border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.credential-header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+gap: 14px;
+flex-wrap: wrap;
+margin-bottom: 22px;
+padding-bottom: 16px;
+border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.credential-kicker {
+display: inline-block;
+font-size: 10px;
+font-weight: 700;
+letter-spacing: 2px;
+text-transform: uppercase;
+color: var(--gold);
+margin-bottom: 4px;
+}
+
+.credential-print-btn {
+border-color: rgba(212, 175, 55, 0.4);
+background: rgba(212, 175, 55, 0.08);
+color: #f4f4f5;
+font-weight: 600;
+}
+
+.credential-print-btn:hover {
+border-color: var(--gold);
+background: rgba(212, 175, 55, 0.16);
+}
+
+.id-card {
+position: relative;
+overflow: hidden;
+max-width: 560px;
+margin: 0 auto;
+border-radius: 20px;
+padding: 22px 24px;
+background: linear-gradient(135deg, #1b1b20 0%, #131317 55%, #231b10 100%);
+border: 1px solid rgba(212, 175, 55, 0.52);
+box-shadow: 0 20px 45px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.id-card::before {
+content: "";
+position: absolute;
+top: 0;
+left: 0;
+right: 0;
+height: 4px;
+background: linear-gradient(90deg, var(--red) 0%, var(--gold) 55%, var(--red) 100%);
+}
+
+.id-card-glow {
+position: absolute;
+width: 220px;
+height: 220px;
+right: -70px;
+bottom: -90px;
+border-radius: 50%;
+background: radial-gradient(circle, rgba(212, 175, 55, 0.22) 0%, transparent 70%);
+pointer-events: none;
+}
+
+.id-card-top {
+position: relative;
+z-index: 1;
+display: flex;
+justify-content: space-between;
+align-items: center;
+gap: 12px;
+padding-bottom: 16px;
+border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.id-card-brand {
+display: flex;
+align-items: center;
+gap: 12px;
+}
+
+.id-card-brand img {
+width: 44px;
+height: 44px;
+object-fit: contain;
+border-radius: 10px;
+background: rgba(255, 255, 255, 0.96);
+padding: 3px;
+border: 1px solid rgba(212, 175, 55, 0.5);
+}
+
+.id-card-brand strong {
+display: block;
+font-family: 'Barlow Condensed', sans-serif;
+font-size: 1.15rem;
+font-weight: 700;
+letter-spacing: 0.06em;
+color: #ffffff;
+}
+
+.id-card-brand span {
+display: block;
+font-size: 0.7rem;
+letter-spacing: 0.08em;
+text-transform: uppercase;
+color: var(--gold);
+margin-top: 1px;
+}
+
+.id-card-badge {
+font-size: 0.72rem;
+font-weight: 700;
+letter-spacing: 0.08em;
+text-transform: uppercase;
+padding: 5px 12px;
+border-radius: 999px;
+background: rgba(57, 199, 122, 0.14);
+color: #5be095;
+border: 1px solid rgba(57, 199, 122, 0.42);
+white-space: nowrap;
+}
+
+.id-card-badge.inactive {
+background: rgba(217, 39, 46, 0.16);
+color: #ff7b80;
+border-color: rgba(217, 39, 46, 0.45);
+}
+
+.id-card-body {
+position: relative;
+z-index: 1;
+display: flex;
+gap: 20px;
+align-items: center;
+padding: 20px 0;
+flex-wrap: wrap;
+}
+
+.id-card-photo-wrap {
+flex-shrink: 0;
+}
+
+.id-card-photo-wrap img,
+.id-card-photo-wrap .avatar {
+width: 92px;
+height: 92px;
+border-radius: 16px;
+object-fit: cover;
+border: 2px solid rgba(212, 175, 55, 0.75);
+box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.id-card-info {
+flex: 1;
+min-width: 210px;
+}
+
+.id-card-info h3 {
+margin: 0 0 6px 0;
+font-family: 'Barlow Condensed', sans-serif;
+font-size: 1.65rem;
+font-weight: 700;
+letter-spacing: 0.02em;
+line-height: 1.05;
+color: #ffffff;
+}
+
+.id-card-belt {
+display: inline-flex;
+align-items: center;
+gap: 6px;
+color: var(--gold);
+background: var(--gold-soft);
+border: 1px solid rgba(212, 175, 55, 0.32);
+padding: 4px 10px;
+border-radius: 8px;
+font-weight: 600;
+font-size: 0.85rem;
+margin-bottom: 14px;
+}
+
+.id-card-meta {
+display: grid;
+grid-template-columns: 1fr;
+gap: 8px;
+}
+
+.id-card-meta > div {
+background: rgba(255, 255, 255, 0.03);
+border: 1px solid rgba(255, 255, 255, 0.07);
+border-radius: 10px;
+padding: 9px 12px;
+}
+
+.id-card-meta small {
+display: block;
+font-size: 0.66rem;
+font-weight: 700;
+letter-spacing: 0.1em;
+text-transform: uppercase;
+color: var(--muted);
+margin-bottom: 2px;
+}
+
+.id-card-meta strong {
+font-size: 0.96rem;
+font-weight: 600;
+color: #f4f4f5;
+}
+
+.id-card-footer {
+position: relative;
+z-index: 1;
+display: flex;
+justify-content: space-between;
+align-items: center;
+gap: 10px;
+flex-wrap: wrap;
+padding-top: 14px;
+border-top: 1px solid rgba(255, 255, 255, 0.09);
+font-size: 0.76rem;
+color: var(--muted);
+}
+
+.id-card-footer #credIdCode {
+font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+font-size: 0.74rem;
+color: var(--gold);
+font-weight: 600;
+}
+
 @media(max-width: 760px) {
 .app-shell {
 padding: 0 16px;
@@ -543,19 +790,111 @@ padding: 18px;
 .live-pill {
 align-self: start;
 }
+.id-card {
+padding: 18px;
+border-radius: 16px;
 }
+.id-card-body {
+gap: 14px;
+padding: 16px 0;
+}
+.id-card-photo-wrap img,
+.id-card-photo-wrap .avatar {
+width: 78px;
+height: 78px;
+border-radius: 14px;
+}
+.id-card-info h3 {
+font-size: 1.45rem;
+}
+}
+
+/* Impressão / Salvar PDF: exibe apenas a carteirinha */
+@media print {
+@page {
+margin: 12mm;
+}
+
+body,
+body.printing-credential {
+background: #ffffff !important;
+color: #111113 !important;
+margin: 0 !important;
+padding: 0 !important;
+}
+
+body > *:not(.app-shell) {
+display: none !important;
+}
+
+.app-shell {
+max-width: 100% !important;
+width: 100% !important;
+margin: 0 !important;
+padding: 0 !important;
+}
+
+.topbar,
+#pwaUpdateBanner,
+#authView,
+#appView > .panel,
+.view-section:not(#credentialSection),
+.credential-header,
+.credential-print-btn,
+footer,
+.toast {
+display: none !important;
+}
+
+#appView,
+#credentialSection {
+display: block !important;
+margin: 0 !important;
+padding: 0 !important;
+}
+
+.credential-panel {
+background: #ffffff !important;
+border: none !important;
+box-shadow: none !important;
+padding: 0 !important;
+margin: 0 !important;
+}
+
+.id-card {
+max-width: 100% !important;
+width: 100% !important;
+margin: 0 auto !important;
+background: linear-gradient(135deg, #1b1b20 0%, #131317 55%, #231b10 100%) !important;
+color: #f4f4f5 !important;
+border: 1.5px solid #d4af37 !important;
+box-shadow: none !important;
+-webkit-print-color-adjust: exact !important;
+print-color-adjust: exact !important;
+break-inside: avoid;
+page-break-inside: avoid;
+}
+
+.id-card *,
+.id-card *::before,
+.id-card *::after {
+-webkit-print-color-adjust: exact !important;
+print-color-adjust: exact !important;
+}
+}
+
 /* Estilização da Janela Modal de Edição (Popup Flutuante) */
-#adminEditModal {
+#adminEditModal:not(.hidden) {
   position: fixed;
   top: 0;
   left: 0;
   width: 100vw;
   height: 100vh;
-  background-color: rgba(0, 0, 0, 0.7); /* Fundo escuro semi-transparente cobrindo a tela */
+  background-color: rgba(0, 0, 0, 0.7);
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 9999; /* Garante que fique acima de todos os elementos da página */
+  z-index: 9999;
   padding: 20px;
   overflow-y: auto;
 }
@@ -572,8 +911,19 @@ align-self: start;
   box-shadow: 0 25px 70px rgba(0, 0, 0, 0.8);
 }
 
-/* Só exibe o modal de recorte centralizado quando ele estiver aberto */
-#cropModal:not(.hidden) {
+/* Só exibe modais/banners quando não tiverem a classe .hidden */
+#pwaUpdateBanner:not(.hidden) {
+  display: flex;
+}
+
+#checkinShareBox:not(.hidden) {
+  display: flex;
+}
+
+#modalPreviewCardCheckin:not(.hidden),
+#appTermsModal:not(.hidden),
+#cropModal:not(.hidden),
+#financeDetailModal:not(.hidden) {
   display: flex;
 }
 

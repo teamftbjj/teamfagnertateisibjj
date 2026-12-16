@@ -538,6 +538,15 @@ function obterCategoriaIdade(idade) {
   return '';
 }
 
+function mapearGrupoCategoriaIdade(idadeNum) {
+  if (idadeNum === '' || idadeNum === null || idadeNum === undefined || isNaN(idadeNum)) return '';
+  if (idadeNum >= 4 && idadeNum <= 15) return 'Infantil';
+  if (idadeNum >= 16 && idadeNum <= 17) return 'Juvenil';
+  if (idadeNum >= 18 && idadeNum <= 29) return 'Adulto';
+  if (idadeNum >= 30) return 'Master';
+  return '';
+}
+
 function inicializarSeletorPeso(selectElement) {
   if (!selectElement) return;
   selectElement.innerHTML = '<option value="">Selecione o peso</option>';
@@ -625,7 +634,6 @@ const cropModal = document.getElementById('cropModal');
 const cropCanvas = document.getElementById('cropCanvas');
 const cropCtx = cropCanvas ? cropCanvas.getContext('2d') : null;
 
-// Garante estado inicial oculto caso o HTML possua display: flex inline
 if (cropModal) {
   ocultarModal(cropModal);
 }
@@ -749,8 +757,13 @@ document.querySelectorAll('.nav-tab').forEach(nav => {
     if (view === 'home') {
       document.getElementById('homeSection')?.classList.remove('hidden');
       carregarCheckinsHoje();
+      carregarBibliotecaTecnicas();
     }
     if (view === 'profile') document.getElementById('profileSection')?.classList.remove('hidden');
+    if (view === 'credential') {
+      document.getElementById('credentialSection')?.classList.remove('hidden');
+      atualizarCarteirinhaDigital();
+    }
     if (view === 'students') {
       document.getElementById('studentsSection')?.classList.remove('hidden');
       carregarAlunos();
@@ -759,6 +772,7 @@ document.querySelectorAll('.nav-tab').forEach(nav => {
     if (view === 'manage') {
       document.getElementById('manageSection')?.classList.remove('hidden');
       carregarRelatorioMensalCheckins();
+      carregarBibliotecaTecnicas();
     }
     if (view === 'finance') {
       document.getElementById('financeSection')?.classList.remove('hidden');
@@ -783,6 +797,372 @@ if (aboutWhatsappBtn) {
     const texto = encodeURIComponent('Olá! Gostaria de falar com a equipe Fagner Tateisi Jiu-Jitsu.');
     window.open(`https://wa.me/${telefoneEquipe}?text=${texto}`, '_blank');
   });
+}
+
+// ==========================================
+// 1. OFENSIVA (STREAK) & METAS MENSAIS DE TREINO
+// ==========================================
+const META_TREINOS_MENSAL_PADRAO = 12;
+
+function calcularEstatisticasOfensiva(datasCheckinISO = [], metaMensal = META_TREINOS_MENSAL_PADRAO) {
+  const datasUnicas = [...new Set(
+    (Array.isArray(datasCheckinISO) ? datasCheckinISO : [])
+      .map(d => String(d || '').slice(0, 10))
+      .filter(Boolean)
+  )].sort();
+
+  const mesAtual = obterMesAtualISO();
+  const treinosNoMes = datasUnicas.filter(d => d.startsWith(mesAtual)).length;
+  const metaSegura = Math.max(1, parseInt(metaMensal, 10) || META_TREINOS_MENSAL_PADRAO);
+  const percentualMeta = Math.min(100, Math.round((treinosNoMes / metaSegura) * 100));
+
+  let recordeStreak = 0;
+  let streakAtual = 0;
+
+  if (datasUnicas.length > 0) {
+    recordeStreak = 1;
+    let run = 1;
+
+    for (let i = 1; i < datasUnicas.length; i++) {
+      const prev = new Date(datasUnicas[i - 1] + 'T00:00:00');
+      const curr = new Date(datasUnicas[i] + 'T00:00:00');
+      const diffDias = Math.round((curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24));
+
+      // Considera sequência consecutiva (1 dia) ou intervalo curto de treino (até 2 dias) sem quebrar ofensiva
+      if (diffDias >= 1 && diffDias <= 2) {
+        run += 1;
+      } else {
+        run = 1;
+      }
+      if (run > recordeStreak) recordeStreak = run;
+    }
+
+    const hojeStr = obterDataLocalISO();
+    const hojeDate = new Date(hojeStr + 'T00:00:00');
+    const ultimoStr = datasUnicas[datasUnicas.length - 1];
+    const ultimoDate = new Date(ultimoStr + 'T00:00:00');
+    const diasDesdeUltimo = Math.round((hojeDate.getTime() - ultimoDate.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diasDesdeUltimo <= 2) {
+      streakAtual = 1;
+      for (let i = datasUnicas.length - 1; i > 0; i--) {
+        const curr = new Date(datasUnicas[i] + 'T00:00:00');
+        const prev = new Date(datasUnicas[i - 1] + 'T00:00:00');
+        const diff = Math.round((curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24));
+        if (diff >= 1 && diff <= 2) {
+          streakAtual += 1;
+        } else {
+          break;
+        }
+      }
+    } else {
+      streakAtual = 0;
+    }
+  }
+
+  return {
+    treinosNoMes,
+    metaMensal: metaSegura,
+    percentualMeta,
+    streakAtual,
+    recordeStreak,
+    totalTreinos: datasUnicas.length
+  };
+}
+
+function renderizarCardOfensivaNoHome(stats) {
+  const checkinPanel = document.getElementById('checkinTodayPanel');
+  if (!checkinPanel) return;
+
+  let box = document.getElementById('trainingStreakBox');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'trainingStreakBox';
+    box.style.cssText = 'margin: 10px 0 12px; padding: 12px; border-radius: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(212,175,55,0.28);';
+    const msgEl = document.getElementById('checkinMessage');
+    if (msgEl && msgEl.parentNode === checkinPanel) {
+      msgEl.insertAdjacentElement('afterend', box);
+    } else {
+      checkinPanel.appendChild(box);
+    }
+  }
+
+  const faltam = Math.max(0, stats.metaMensal - stats.treinosNoMes);
+  const statusMeta = faltam === 0
+    ? '🎯 Meta mensal concluída! Mandou muito no tatame!'
+    : `Faltam ${faltam} ${faltam === 1 ? 'treino' : 'treinos'} para bater a meta da equipe (${stats.metaMensal}/mês).`;
+
+  box.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:8px;">
+      <strong style="color:#d4af37; font-size:0.95rem;">🔥 Minha Constância no Mês</strong>
+      <span class="muted small">${escapeHtml(statusMeta)}</span>
+    </div>
+    <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:10px;">
+      <div style="background:rgba(0,0,0,0.22); padding:8px 10px; border-radius:8px;">
+        <span class="muted small" style="display:block;">Treinos no mês</span>
+        <strong style="font-size:1.05rem; color:#fff;">${stats.treinosNoMes} / ${stats.metaMensal}</strong>
+      </div>
+      <div style="background:rgba(0,0,0,0.22); padding:8px 10px; border-radius:8px;">
+        <span class="muted small" style="display:block;">Ofensiva atual</span>
+        <strong style="font-size:1.05rem; color:#ff9f43;">${stats.streakAtual} ${stats.streakAtual === 1 ? 'treino' : 'treinos'}</strong>
+      </div>
+      <div style="background:rgba(0,0,0,0.22); padding:8px 10px; border-radius:8px;">
+        <span class="muted small" style="display:block;">Recorde de sequência</span>
+        <strong style="font-size:1.05rem; color:#2ecc71;">${stats.recordeStreak} ${stats.recordeStreak === 1 ? 'treino' : 'treinos'}</strong>
+      </div>
+    </div>
+    <div style="width:100%; height:9px; background:rgba(255,255,255,0.12); border-radius:999px; overflow:hidden;">
+      <div style="width:${stats.percentualMeta}%; height:100%; background:linear-gradient(90deg, #d4af37, #2ecc71); transition:width 0.3s ease;"></div>
+    </div>
+    <div style="display:flex; justify-content:space-between; font-size:0.78rem; margin-top:4px;" class="muted">
+      <span>Progresso da meta mensal</span>
+      <strong>${stats.percentualMeta}%</strong>
+    </div>
+  `;
+}
+
+async function carregarMinhaOfensivaTreinos() {
+  const { data: { session } } = await client.auth.getSession();
+  if (!session?.user?.id) return;
+
+  const { data, error } = await client
+    .from('check_ins')
+    .select('checkin_date')
+    .eq('user_id', session.user.id)
+    .order('checkin_date', { ascending: true });
+
+  if (error) {
+    console.warn('Aviso ao carregar ofensiva de treinos:', error.message);
+    return;
+  }
+
+  const datas = (data || []).map(r => r.checkin_date).filter(Boolean);
+  const stats = calcularEstatisticasOfensiva(datas, META_TREINOS_MENSAL_PADRAO);
+  renderizarCardOfensivaNoHome(stats);
+
+  const credMonthEl = document.getElementById('credMonthCheckins');
+  if (credMonthEl) {
+    credMonthEl.textContent = String(stats.treinosNoMes);
+  }
+}
+
+// ==========================================
+// 2. BIBLIOTECA DE TÉCNICAS E POSIÇÕES DO MÊS
+// ==========================================
+let filtroCategoriaTecnicaAtual = 'all';
+let cacheTecnicasMes = [];
+
+const ROTULOS_CATEGORIA_TECNICA = {
+  posicao_semana: 'Posição da Semana',
+  raspagem: 'Raspagem',
+  passagem: 'Passagem de Guarda',
+  finalizacao: 'Finalização',
+  defesa: 'Defesa / Fuga',
+  queda: 'Queda / Takedown'
+};
+
+function normalizarUrlVideo(urlRaw) {
+  if (!urlRaw) return '';
+  const limpo = String(urlRaw).trim();
+  if (!/^https?:\/\//i.test(limpo)) return '';
+  return limpo;
+}
+
+function renderizarBlocoBibliotecaTecnicas() {
+  const homeSection = document.getElementById('homeSection');
+  if (!homeSection) return;
+
+  let panel = document.getElementById('techniqueLibraryPanel');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'techniqueLibraryPanel';
+    panel.className = 'panel';
+    panel.style.cssText = 'margin-bottom:14px; border-color: rgba(212,175,55,0.32);';
+
+    const anunciosPanel = document.getElementById('announcements')?.closest('.panel');
+    if (anunciosPanel && anunciosPanel.parentNode === homeSection) {
+      anunciosPanel.insertAdjacentElement('afterend', panel);
+    } else {
+      homeSection.appendChild(panel);
+    }
+  }
+
+  const isAdmin = perfilAtualCache?.role === 'admin';
+  const categorias = ['all', ...Object.keys(ROTULOS_CATEGORIA_TECNICA)];
+
+  const botoesFiltroHtml = categorias.map((cat) => {
+    const ativo = filtroCategoriaTecnicaAtual === cat;
+    const label = cat === 'all' ? 'Todas' : (ROTULOS_CATEGORIA_TECNICA[cat] || cat);
+    return `
+      <button type="button" class="${ativo ? 'primary' : 'ghost'} tech-filter-btn" data-tech-filter="${escapeHtml(cat)}" style="padding:5px 10px; font-size:0.8rem;">
+        ${escapeHtml(label)}
+      </button>
+    `;
+  }).join('');
+
+  const itensFiltrados = filtroCategoriaTecnicaAtual === 'all'
+    ? cacheTecnicasMes
+    : cacheTecnicasMes.filter(t => String(t.category || '') === filtroCategoriaTecnicaAtual);
+
+  const cardsHtml = itensFiltrados.length === 0
+    ? '<div class="empty">Nenhuma posição ou técnica cadastrada para este filtro no mês.</div>'
+    : itensFiltrados.map((item) => {
+      const catLabel = ROTULOS_CATEGORIA_TECNICA[item.category] || item.category || 'Técnica';
+      const semanaTxt = item.week_label ? `<span class="badge">${escapeHtml(item.week_label)}</span>` : '';
+      const faixaTxt = item.belt_focus ? `<span class="badge">${escapeHtml(normalizarFaixa(item.belt_focus))}</span>` : '';
+      const videoUrl = normalizarUrlVideo(item.video_url);
+      const linkVideoHtml = videoUrl
+        ? `<a href="${escapeHtml(videoUrl)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex; align-items:center; gap:6px; margin-top:8px; padding:6px 11px; border-radius:6px; background:rgba(212,175,55,0.16); border:1px solid rgba(212,175,55,0.45); color:#d4af37; text-decoration:none; font-weight:700; font-size:0.82rem;">▶️ Assistir vídeo / referência</a>`
+        : '';
+
+      const btnExcluirAdmin = isAdmin && item.id
+        ? `<button type="button" onclick="excluirTecnicaBiblioteca('${escapeHtml(item.id)}')" style="background:rgba(231,76,60,0.18); color:#ff8a80; border:1px solid rgba(231,76,60,0.45); border-radius:6px; padding:2px 8px; font-size:0.74rem; cursor:pointer;">🗑️ Excluir</button>`
+        : '';
+
+      return `
+        <article style="background:rgba(255,255,255,0.03); border:1px solid rgba(255,255,255,0.09); border-radius:8px; padding:12px; margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <span class="badge" style="background:rgba(212,175,55,0.18); color:#d4af37;">${escapeHtml(catLabel)}</span>
+              ${semanaTxt}
+              ${faixaTxt}
+            </div>
+            ${btnExcluirAdmin}
+          </div>
+          <h3 style="margin:8px 0 4px 0; font-size:1rem;">${escapeHtml(item.title || 'Posição do mês')}</h3>
+          ${item.summary ? `<p style="margin:0; font-size:0.88rem; line-height:1.5; color:#d4d4d8;">${escapeHtml(item.summary)}</p>` : ''}
+          ${linkVideoHtml}
+        </article>
+      `;
+    }).join('');
+
+  const formProfHtml = isAdmin ? `
+    <form id="techniqueLibraryForm" class="auth-form" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--line); background:rgba(255,255,255,0.02); border-radius:8px; padding:12px;">
+      <strong style="display:block; margin-bottom:8px; color:#d4af37; font-size:0.9rem;">➕ Publicar posição / revisão para os alunos</strong>
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:8px;">
+        <label>Tipo
+          <select id="techCategoryInput">
+            <option value="posicao_semana">Posição da Semana</option>
+            <option value="raspagem">Raspagem</option>
+            <option value="passagem">Passagem de Guarda</option>
+            <option value="finalizacao">Finalização</option>
+            <option value="defesa">Defesa / Fuga</option>
+            <option value="queda">Queda / Takedown</option>
+          </select>
+        </label>
+        <label>Semana / Foco
+          <input id="techWeekLabelInput" maxlength="40" placeholder="Ex: Semana 2 • Guarda Fechada">
+        </label>
+        <label>Foco de faixa
+          <select id="techBeltFocusInput">
+            <option value="">Todas as faixas</option>
+            ${listaFaixasOrdenadas.map(f => `<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <label>Título da posição / técnica *
+        <input id="techTitleInput" maxlength="120" required placeholder="Ex: Raspagem Tesoura + Armlock">
+      </label>
+      <label>Resumo dos detalhes principais
+        <textarea id="techSummaryInput" rows="2" maxlength="400" placeholder="Pegadas, quadril, ajuste e ponto de atenção..."></textarea>
+      </label>
+      <label>Link do vídeo (YouTube ou referência)
+        <input id="techVideoUrlInput" type="url" placeholder="https://...">
+      </label>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:8px;">
+        <button type="submit" class="primary" style="padding:7px 14px; font-size:0.85rem;">Salvar na biblioteca</button>
+        <div id="techniqueLibraryMessage" class="message" role="status"></div>
+      </div>
+    </form>
+  ` : '';
+
+  panel.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:10px;">
+      <div>
+        <h2 style="margin:0;">📚 Biblioteca de Técnicas e Posições do Mês</h2>
+        <p class="muted small" style="margin:4px 0 0 0;">Revise posições da semana, raspagens e defesas para estudar fora do tatame.</p>
+      </div>
+    </div>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+      ${botoesFiltroHtml}
+    </div>
+    <div id="techniqueLibraryList">${cardsHtml}</div>
+    ${formProfHtml}
+  `;
+
+  panel.querySelectorAll('.tech-filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filtroCategoriaTecnicaAtual = btn.dataset.techFilter || 'all';
+      renderizarBlocoBibliotecaTecnicas();
+    });
+  });
+
+  const formEl = panel.querySelector('#techniqueLibraryForm');
+  if (formEl) {
+    formEl.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const { data: { session } } = await client.auth.getSession();
+      if (!session) return;
+
+      const title = (panel.querySelector('#techTitleInput')?.value || '').trim();
+      if (!title) return;
+
+      const category = panel.querySelector('#techCategoryInput')?.value || 'posicao_semana';
+      const week_label = (panel.querySelector('#techWeekLabelInput')?.value || '').trim() || null;
+      const belt_focus = panel.querySelector('#techBeltFocusInput')?.value || null;
+      const summary = (panel.querySelector('#techSummaryInput')?.value || '').trim() || null;
+      const video_url = normalizarUrlVideo(panel.querySelector('#techVideoUrlInput')?.value || '') || null;
+
+      const { error } = await client.from('technique_library').insert([{
+        title,
+        category,
+        week_label,
+        belt_focus,
+        summary,
+        video_url,
+        reference_month: obterMesAtualISO(),
+        created_by: session.user.id
+      }]);
+
+      if (error) {
+        mostrarMensagem('techniqueLibraryMessage', 'Erro ao salvar técnica: ' + error.message, 'error');
+        return;
+      }
+
+      formEl.reset();
+      mostrarMensagem('techniqueLibraryMessage', 'Técnica adicionada à biblioteca do mês!', 'success');
+      await carregarBibliotecaTecnicas();
+    });
+  }
+}
+
+window.excluirTecnicaBiblioteca = async function(techId) {
+  if (!techId || perfilAtualCache?.role !== 'admin') return;
+  if (!confirm('Deseja excluir esta técnica da biblioteca?')) return;
+
+  const { error } = await client.from('technique_library').delete().eq('id', techId);
+  if (error) {
+    alert('Erro ao excluir técnica: ' + error.message);
+    return;
+  }
+  await carregarBibliotecaTecnicas();
+};
+
+async function carregarBibliotecaTecnicas() {
+  const mesRef = obterMesAtualISO();
+  const { data, error } = await client
+    .from('technique_library')
+    .select('*')
+    .eq('reference_month', mesRef)
+    .order('created_at', { ascending: false });
+
+  if (!error && Array.isArray(data)) {
+    cacheTecnicasMes = data;
+  } else {
+    cacheTecnicasMes = [];
+  }
+
+  renderizarBlocoBibliotecaTecnicas();
 }
 
 // ==========================================
@@ -919,13 +1299,21 @@ async function gerarBlobCardCheckin(checkinObj) {
   canvas.height = 1350;
   const ctx = canvas.getContext('2d');
 
+  const tema = document.getElementById('checkinCardTheme')?.value || 'gold';
+  const paletas = {
+    gold: { bgTop: '#141416', bgBot: '#09090b', accent: '#d4af37', hashtag: '#JiuJitsu #BJJ #FagnerTateisi #TreinoPago' },
+    nogi: { bgTop: '#101820', bgBot: '#070b0f', accent: '#38bdf8', hashtag: '#NoGi #Submission #FagnerTateisi #Tatame' },
+    comp: { bgTop: '#1e1014', bgBot: '#0b0608', accent: '#f97316', hashtag: '#Competicao #FocoNoObjetivo #FagnerTateisi #BJJ' }
+  };
+  const estilo = paletas[tema] || paletas.gold;
+
   const grad = ctx.createLinearGradient(0, 0, 0, canvas.height);
-  grad.addColorStop(0, '#141416');
-  grad.addColorStop(1, '#09090b');
+  grad.addColorStop(0, estilo.bgTop);
+  grad.addColorStop(1, estilo.bgBot);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  ctx.strokeStyle = '#d4af37';
+  ctx.strokeStyle = estilo.accent;
   ctx.lineWidth = 6;
   ctx.strokeRect(42, 42, canvas.width - 84, canvas.height - 84);
 
@@ -949,7 +1337,7 @@ async function gerarBlobCardCheckin(checkinObj) {
 
     ctx.beginPath();
     ctx.arc(canvas.width / 2, logoY + tamanhoLogo / 2, tamanhoLogo / 2, 0, Math.PI * 2);
-    ctx.strokeStyle = '#d4af37';
+    ctx.strokeStyle = estilo.accent;
     ctx.lineWidth = 5;
     ctx.stroke();
   }
@@ -963,7 +1351,7 @@ async function gerarBlobCardCheckin(checkinObj) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
 
-  ctx.fillStyle = '#d4af37';
+  ctx.fillStyle = estilo.accent;
   ctx.font = 'bold 34px sans-serif';
   ctx.fillText('FAGNER TATEISI JIU-JITSU', canvas.width / 2, 420);
 
@@ -971,7 +1359,7 @@ async function gerarBlobCardCheckin(checkinObj) {
   ctx.font = 'bold 68px sans-serif';
   ctx.fillText('CHECK-IN CONFIRMADO', canvas.width / 2, 515);
 
-  ctx.fillStyle = '#d4af37';
+  ctx.fillStyle = estilo.accent;
   ctx.font = 'bold 44px sans-serif';
   ctx.fillText('OSS! 🥋', canvas.width / 2, 580);
 
@@ -985,9 +1373,9 @@ async function gerarBlobCardCheckin(checkinObj) {
   ctx.font = '34px sans-serif';
   ctx.fillText(`Treino registrado em ${dataHora}`, canvas.width / 2, 895);
 
-  ctx.fillStyle = '#d4af37';
+  ctx.fillStyle = estilo.accent;
   ctx.font = 'bold 30px sans-serif';
-  ctx.fillText('#JiuJitsu #BJJ #FagnerTateisi #TreinoPago', canvas.width / 2, 1210);
+  ctx.fillText(estilo.hashtag, canvas.width / 2, 1210);
 
   return new Promise((resolve) => {
     canvas.toBlob((blob) => resolve(blob), 'image/png', 0.95);
@@ -1136,6 +1524,8 @@ async function carregarCheckinsHoje() {
       btnCheckin.disabled = false;
     }
   }
+
+  await carregarMinhaOfensivaTreinos();
 
   if (!container) return;
 
@@ -1327,7 +1717,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('editBelt')
   ]);
 
-  // Vincula seletores automáticos de Estado e Cidade via IBGE em todos os fluxos
   vincularSeletorEstadoCidade('suMajorState', 'suMajorCity');
   vincularSeletorEstadoCidade('suMinorState', 'suMinorCity');
   vincularSeletorEstadoCidade('admRegState', 'admRegCity');
@@ -1497,6 +1886,10 @@ document.addEventListener('DOMContentLoaded', () => {
       verificarSaude(editHealthIssue.value, document.getElementById('editHealthDetailsWrap'));
     });
   }
+
+  document.getElementById('btnPrintCredential')?.addEventListener('click', () => {
+    window.print();
+  });
 
   const modal = document.getElementById('adminEditModal');
   if (modal) {
@@ -1774,6 +2167,7 @@ async function verificarSessao() {
     await carregarPerfil(session.user.id);
     sincronizarUsuarioOneSignal(session.user.id);
     carregarCheckinsHoje();
+    carregarBibliotecaTecnicas();
     carregarMeusAvisosFinanceiros(session.user.id);
     carregarSubidasDeFaixa();
     carregarComunicados();
@@ -1951,6 +2345,51 @@ async function carregarSubidasDeFaixa() {
 
 let perfilAtualCache = null;
 
+function atualizarCarteirinhaDigital() {
+  const data = perfilAtualCache;
+  if (!data) return;
+
+  const setText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+
+  setText('credName', data.full_name || 'Atleta');
+  const faixa = normalizarFaixa(data.belt);
+  const grau = parseInt(data.degree, 10) || 0;
+  setText('credBeltLine', `Faixa ${faixa} • ${grau}º Grau`);
+  setText('credCategory', data.weight_category || obterCategoriaIdade(calcularIdade(data.birth_date)) || '—');
+
+  const cidadeLimpa = limparNomeCidadeSalva(data.city || '');
+  const ufLimpa = data.state || extrairUFDeCidadeSalva(data.city || '');
+  setText('credLocation', cidadeLimpa && ufLimpa ? `${cidadeLimpa}/${ufLimpa}` : (cidadeLimpa || ufLimpa || '—'));
+  setText('credIdCode', `ID: ${String(data.id || '').slice(0, 8).toUpperCase() || '—'}`);
+
+  const badge = document.getElementById('credStatusBadge');
+  if (badge) {
+    const ativo = data.is_active !== false;
+    badge.textContent = ativo ? 'ATIVO' : 'INATIVO';
+    badge.className = `id-card-badge ${ativo ? 'active' : 'inactive'}`;
+  }
+
+  const photoImg = document.getElementById('credPhotoImg');
+  const photoFallback = document.getElementById('credPhotoFallback');
+  const iniciais = (data.full_name || 'FT').substring(0, 2).toUpperCase();
+  if (photoImg && photoFallback) {
+    if (data.avatar_url) {
+      photoImg.src = data.avatar_url;
+      photoImg.classList.remove('hidden');
+      photoFallback.classList.add('hidden');
+    } else {
+      photoImg.classList.add('hidden');
+      photoFallback.classList.remove('hidden');
+      photoFallback.textContent = iniciais;
+    }
+  }
+
+  carregarMinhaOfensivaTreinos();
+}
+
 async function carregarPerfil(userId) {
   const { data } = await client.from('profiles').select('*').eq('id', userId).single();
   if (data) {
@@ -2012,6 +2451,9 @@ async function carregarPerfil(userId) {
     verificarSaude(hasHealth, document.getElementById('pHealthDetailsWrap'));
 
     setVal('pPhotoAuth', data.photo_authorization === false ? 'false' : 'true');
+
+    atualizarCarteirinhaDigital();
+    renderizarBlocoBibliotecaTecnicas();
 
     if (data.role === 'admin') {
       document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
@@ -2669,15 +3111,6 @@ async function carregarAlunos() {
     if (pesoCatSelecionada && categoriasPeso.includes(pesoCatSelecionada)) {
       filterWeightCatEl.value = pesoCatSelecionada;
     }
-  }
-
-  function mapearGrupoCategoriaIdade(idadeNum) {
-    if (idadeNum === '' || idadeNum === null || idadeNum === undefined || isNaN(idadeNum)) return '';
-    if (idadeNum >= 4 && idadeNum <= 15) return 'Infantil';
-    if (idadeNum >= 16 && idadeNum <= 17) return 'Juvenil';
-    if (idadeNum >= 18 && idadeNum <= 29) return 'Adulto';
-    if (idadeNum >= 30) return 'Master';
-    return '';
   }
 
   function normalizarSexoFiltro(sexo) {
@@ -3526,12 +3959,12 @@ document.getElementById('financeExportCsvBtn')?.addEventListener('click', () => 
   });
 
   const blob = new Blob(['\uFEFF' + linhas.join('\n')], { type: 'text/csv;charset=utf-8;' });
-const url = URL.createObjectURL(blob);
-const a = document.createElement('a');
-a.href = url;
-a.download = `financeiro_${mesRef}.csv`;
-a.click();
-URL.revokeObjectURL(url);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `financeiro_${mesRef}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 });
 
 window.abrirModalFinanceiro = async function(studentId) {
@@ -4385,6 +4818,7 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").then((reg) => reg.update());
   });
 }
+
 const btnEsqueciSenha = document.getElementById("btnEsqueciSenha");
 if (btnEsqueciSenha) {
   btnEsqueciSenha.addEventListener("click", async () => {
@@ -4472,9 +4906,11 @@ async function sincronizarUsuarioOneSignal(userId) {
 }
 
 // ==========================================
-// MURAL INTERATIVO (STUDENT_POSTS, REAÇÕES E COMENTÁRIOS)
+// 3. MURAL INTERATIVO & FILTRO "PARCEIROS COMPATÍVEIS" NO DRILL
 // ==========================================
 let filtroMuralAtual = 'all';
+let filtroCompativelDrillAtual = 'all'; // 'all' | 'belt' | 'weight' | 'age_group' | 'all_compatible'
+let mapaPerfisMuralCache = new Map();
 
 const ROTULOS_TIPO_POST = {
   conquista: 'Conquista / Treino',
@@ -4484,17 +4920,28 @@ const ROTULOS_TIPO_POST = {
 
 async function carregarOpcoesMarcacaoMural() {
   const selectMention = document.getElementById('postMentionUserId');
-  if (!selectMention) return;
-
-  const valorAtual = selectMention.value;
   const { data, error } = await client
     .from('profiles')
-    .select('id, full_name, belt')
+    .select('id, full_name, belt, birth_date, weight_category')
     .neq('is_active', false)
     .order('full_name', { ascending: true });
 
   if (error || !data) return;
 
+  mapaPerfisMuralCache = new Map();
+  data.forEach((aluno) => {
+    const idadeNum = aluno.birth_date ? calcularIdade(aluno.birth_date) : null;
+    mapaPerfisMuralCache.set(String(aluno.id), {
+      id: aluno.id,
+      full_name: aluno.full_name || 'Atleta',
+      belt: normalizarFaixa(aluno.belt),
+      weight_category: aluno.weight_category || '',
+      age_group: mapearGrupoCategoriaIdade(idadeNum) || obterCategoriaIdade(idadeNum) || ''
+    });
+  });
+
+  if (!selectMention) return;
+  const valorAtual = selectMention.value;
   selectMention.innerHTML = '<option value="">Ninguém marcado</option>';
   data.forEach((aluno) => {
     const opt = document.createElement('option');
@@ -4507,6 +4954,89 @@ async function carregarOpcoesMarcacaoMural() {
   if (valorAtual) {
     selectMention.value = valorAtual;
   }
+}
+
+function garantirBarraFiltroParceirosCompativeis() {
+  const feedEl = document.getElementById('studentPostsFeed');
+  if (!feedEl || !feedEl.parentNode) return;
+
+  let bar = document.getElementById('drillCompatibleFilterBar');
+  const mostrarBarra = filtroMuralAtual === 'drill';
+
+  if (!mostrarBarra) {
+    bar?.classList.add('hidden');
+    return;
+  }
+
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'drillCompatibleFilterBar';
+    bar.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:8px 10px; margin-bottom:10px; border-radius:8px; background:rgba(212,175,55,0.08); border:1px solid rgba(212,175,55,0.28);';
+    feedEl.parentNode.insertBefore(bar, feedEl);
+  }
+
+  bar.classList.remove('hidden');
+
+  const minhaFaixa = normalizarFaixa(perfilAtualCache?.belt || 'Branca');
+  const minhaCatPeso = perfilAtualCache?.weight_category || '';
+  const minhaIdadeNum = perfilAtualCache?.birth_date ? calcularIdade(perfilAtualCache.birth_date) : null;
+  const meuGrupoIdade = mapearGrupoCategoriaIdade(minhaIdadeNum) || obterCategoriaIdade(minhaIdadeNum) || '';
+
+  const opcoes = [
+    { key: 'all', label: 'Todos os drills' },
+    { key: 'all_compatible', label: '🤝 Compatíveis comigo' },
+    { key: 'belt', label: `Faixa (${minhaFaixa})` },
+    { key: 'weight', label: minhaCatPeso ? `Peso (${minhaCatPeso})` : 'Mesma cat. peso' },
+    { key: 'age_group', label: meuGrupoIdade ? `Idade (${meuGrupoIdade})` : 'Mesma faixa etária' }
+  ];
+
+  bar.innerHTML = `
+    <span class="small" style="font-weight:700; color:#d4af37; margin-right:4px;">Parceiros compatíveis:</span>
+    ${opcoes.map(op => {
+      const ativo = filtroCompativelDrillAtual === op.key;
+      return `
+        <button type="button" class="${ativo ? 'primary' : 'ghost'} drill-compat-btn" data-drill-compat="${escapeHtml(op.key)}" style="padding:4px 9px; font-size:0.78rem;">
+          ${escapeHtml(op.label)}
+        </button>
+      `;
+    }).join('')}
+  `;
+
+  bar.querySelectorAll('.drill-compat-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      filtroCompativelDrillAtual = btn.dataset.drillCompat || 'all';
+      await carregarMuralPostagens();
+    });
+  });
+}
+
+function postEhParceiroCompativel(post) {
+  if (filtroMuralAtual !== 'drill' || filtroCompativelDrillAtual === 'all') {
+    return true;
+  }
+
+  const autorPerfil = mapaPerfisMuralCache.get(String(post.user_id || '')) || {};
+  const postFaixa = normalizarFaixa(post.author_belt || autorPerfil.belt || 'Branca');
+  const postPesoCat = post.author_weight_category || autorPerfil.weight_category || '';
+  const postIdadeGrupo = post.author_age_group || autorPerfil.age_group || '';
+
+  const minhaFaixa = normalizarFaixa(perfilAtualCache?.belt || 'Branca');
+  const minhaCatPeso = perfilAtualCache?.weight_category || '';
+  const minhaIdadeNum = perfilAtualCache?.birth_date ? calcularIdade(perfilAtualCache.birth_date) : null;
+  const meuGrupoIdade = mapearGrupoCategoriaIdade(minhaIdadeNum) || obterCategoriaIdade(minhaIdadeNum) || '';
+
+  const matchFaixa = postFaixa === minhaFaixa;
+  const matchPeso = Boolean(minhaCatPeso && postPesoCat && postPesoCat === minhaCatPeso);
+  const matchIdade = Boolean(meuGrupoIdade && postIdadeGrupo && postIdadeGrupo === meuGrupoIdade);
+
+  if (filtroCompativelDrillAtual === 'belt') return matchFaixa;
+  if (filtroCompativelDrillAtual === 'weight') return matchPeso;
+  if (filtroCompativelDrillAtual === 'age_group') return matchIdade;
+  if (filtroCompativelDrillAtual === 'all_compatible') {
+    return matchFaixa || matchPeso || matchIdade;
+  }
+
+  return true;
 }
 
 window.toggleMuralReaction = async function(postId, reactionType) {
@@ -4631,6 +5161,8 @@ async function carregarMuralPostagens() {
   const feedEl = document.getElementById('studentPostsFeed');
   if (!feedEl) return;
 
+  garantirBarraFiltroParceirosCompativeis();
+
   const { data: { session } } = await client.auth.getSession();
   const currentUserId = session?.user?.id || null;
 
@@ -4643,7 +5175,7 @@ async function carregarMuralPostagens() {
     query = query.eq('post_type', filtroMuralAtual);
   }
 
-  const { data: posts, error } = await query;
+  const { data: postsRaw, error } = await query;
 
   if (error) {
     console.warn('Aviso ao carregar student_posts:', error.message);
@@ -4651,8 +5183,13 @@ async function carregarMuralPostagens() {
     return;
   }
 
+  const posts = (postsRaw || []).filter(postEhParceiroCompativel);
+
   if (!posts || posts.length === 0) {
-    feedEl.innerHTML = '<div class="empty">Nenhuma postagem encontrada para este filtro.</div>';
+    const msgVazio = filtroMuralAtual === 'drill' && filtroCompativelDrillAtual !== 'all'
+      ? 'Nenhum pedido de drill compatível encontrado para esse critério.'
+      : 'Nenhuma postagem encontrada para este filtro.';
+    feedEl.innerHTML = `<div class="empty">${escapeHtml(msgVazio)}</div>`;
     return;
   }
 
@@ -4699,7 +5236,10 @@ async function carregarMuralPostagens() {
 
     const tipoLabel = ROTULOS_TIPO_POST[post.post_type] || post.post_type || 'Postagem';
     const autorNome = post.author_name || 'Atleta';
-    const autorFaixa = post.author_belt ? normalizarFaixa(post.author_belt) : '';
+    const autorPerfil = mapaPerfisMuralCache.get(String(post.user_id || '')) || {};
+    const autorFaixa = post.author_belt ? normalizarFaixa(post.author_belt) : (autorPerfil.belt || '');
+    const autorPesoCat = post.author_weight_category || autorPerfil.weight_category || '';
+    const autorIdadeGrupo = post.author_age_group || autorPerfil.age_group || '';
     const dataFmt = post.created_at ? new Date(post.created_at).toLocaleDateString('pt-BR') : '';
     const comentarioInputId = `commentInput_${post.id}`;
 
@@ -4709,6 +5249,14 @@ async function carregarMuralPostagens() {
 
     const focoHtml = post.focus_tag
       ? `<span class="badge">#${escapeHtml(post.focus_tag)}</span>`
+      : '';
+
+    const compatTagsHtml = post.post_type === 'drill'
+      ? [
+          autorFaixa ? `<span class="badge">${escapeHtml(autorFaixa)}</span>` : '',
+          autorPesoCat ? `<span class="badge">${escapeHtml(autorPesoCat)}</span>` : '',
+          autorIdadeGrupo ? `<span class="badge">${escapeHtml(autorIdadeGrupo)}</span>` : ''
+        ].filter(Boolean).join('')
       : '';
 
     const comentariosHtml = listaComentarios.map((c) => `
@@ -4725,6 +5273,7 @@ async function carregarMuralPostagens() {
             <span class="badge">${escapeHtml(tipoLabel)}</span>
             ${mencaoHtml}
             ${focoHtml}
+            ${compatTagsHtml}
           </div>
           <div style="display: flex; align-items: center; gap: 8px;">
             <small>${escapeHtml(dataFmt)}</small>
@@ -4821,6 +5370,9 @@ document.querySelectorAll('.mural-filter-btn').forEach((btn) => {
     btn.classList.remove('ghost');
     btn.classList.add('primary');
     filtroMuralAtual = btn.dataset.muralFilter || 'all';
+    if (filtroMuralAtual !== 'drill') {
+      filtroCompativelDrillAtual = 'all';
+    }
     await carregarMuralPostagens();
   });
 });
