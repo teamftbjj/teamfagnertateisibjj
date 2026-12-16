@@ -540,8 +540,9 @@ background: rgba(212, 175, 55, 0.16);
   position: relative;
   overflow: hidden;
   width: 100%;
-  max-width: 460px; /* ou 520px */
-  aspect-ratio: 85.6 / 53.98;
+  max-width: 460px;
+  min-height: 290px;
+  height: auto;
   margin: 0 auto;
   border-radius: 14px;
   padding: 16px 20px;
@@ -560,15 +561,9 @@ height: 4px;
 background: linear-gradient(90deg, var(--red) 0%, var(--gold) 55%, var(--red) 100%);
 }
 
+/* Círculo amarelo removido */
 .id-card-glow {
-position: absolute;
-width: 220px;
-height: 220px;
-right: -70px;
-bottom: -90px;
-border-radius: 50%;
-background: radial-gradient(circle, rgba(212, 175, 55, 0.22) 0%, transparent 70%);
-pointer-events: none;
+display: none !important;
 }
 
 .id-card-top {
@@ -596,6 +591,7 @@ gap: 12px;
   background: #ffffff;
   padding: 2px;
   border: 2px solid var(--gold);
+  flex-shrink: 0;
 }
 
 .id-card-brand strong {
@@ -627,6 +623,7 @@ background: rgba(57, 199, 122, 0.14);
 color: #5be095;
 border: 1px solid rgba(57, 199, 122, 0.42);
 white-space: nowrap;
+flex-shrink: 0;
 }
 
 .id-card-badge.inactive {
@@ -661,7 +658,7 @@ box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
 
 .id-card-info {
 flex: 1;
-min-width: 210px;
+min-width: 180px;
 }
 
 .id-card-info h3 {
@@ -792,22 +789,70 @@ padding: 18px;
 .live-pill {
 align-self: start;
 }
+
+/* Ajuste responsivo da carteirinha para não cortar embaixo no celular */
 .id-card {
-padding: 18px;
+height: auto !important;
+min-height: 0 !important;
+aspect-ratio: auto !important;
+overflow: visible !important;
+padding: 16px;
 border-radius: 16px;
 }
+.id-card-top {
+padding-bottom: 12px;
+gap: 8px;
+}
+.id-card-brand {
+gap: 10px;
+}
+.id-card-brand img {
+width: 40px;
+height: 40px;
+}
+.id-card-brand strong {
+font-size: 1rem;
+line-height: 1.1;
+}
+.id-card-brand span {
+font-size: 0.62rem;
+}
+.id-card-badge {
+font-size: 0.65rem;
+padding: 4px 9px;
+}
 .id-card-body {
-gap: 14px;
-padding: 16px 0;
+flex-wrap: nowrap;
+align-items: flex-start;
+gap: 12px;
+padding: 14px 0;
 }
 .id-card-photo-wrap img,
 .id-card-photo-wrap .avatar {
-width: 78px;
-height: 78px;
+width: 72px;
+height: 72px;
 border-radius: 14px;
 }
+.id-card-info {
+min-width: 0;
+}
 .id-card-info h3 {
-font-size: 1.45rem;
+font-size: 1.35rem;
+word-break: break-word;
+}
+.id-card-belt {
+font-size: 0.78rem;
+margin-bottom: 10px;
+}
+.id-card-meta > div {
+padding: 7px 10px;
+}
+.id-card-meta strong {
+font-size: 0.88rem;
+}
+.id-card-footer {
+padding-top: 10px;
+font-size: 0.7rem;
 }
 }
 
@@ -881,6 +926,10 @@ font-size: 1.45rem;
     print-color-adjust: exact !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .id-card-glow {
+    display: none !important;
   }
 
   .id-card-top {
@@ -1021,6 +1070,13 @@ font-size: 1.45rem;
   display: flex;
 }
 
+/* Garante rolagem sem cortar a carteirinha no modal de preview */
+#modalPreviewCardCheckin .panel,
+#modalPreviewCardCheckin .modal-content {
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
 /* Evita que o dedo role a página ao arrastar a foto no celular */
 #cropCanvas {
   touch-action: none;
@@ -1036,7 +1092,7 @@ font-size: 1.45rem;
   border-radius: inherit;
 }
 
-.input-foto-oculto {
+.input-foto-oculta {
   opacity: 0;
   position: absolute;
   width: 1px;

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#111111">
   <meta name="description" content="Aplicativo oficial Fagner Tateisi BJJ">
-  <title>Fagner Tateisi BJJ</title>
+  <title>Team Fagner Tateisi BJJ</title>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="fagnertateise_logo.png" type="image/png">
   <link rel="stylesheet" href="styles.css">
@@ -30,7 +30,7 @@
   <div class="app-shell">
     <header class="topbar">
       <div class="brand-mark">FT<span>BJJ</span></div>
-      <div class="brand-copy"><strong>FAGNER TATEISI</strong><small>JIU-JITSU</small></div>
+      <div class="brand-copy"><strong>TEAM FAGNER TATEISI</strong><small>JIU-JITSU</small></div>
       <button id="logoutBtn" class="ghost hidden">Sair</button>
     </header>
 
@@ -553,52 +553,50 @@
         </section>
 
         <!-- Seção Carteirinha Digital do Atleta -->
-        <section id="credentialSection" class="view-section hidden">
-          <div class="panel credential-panel">
-            <div class="credential-header">
-              <div>
-                <span class="credential-kicker">CREDENCIAL OFICIAL • TEAM FT</span>
-                <h2 style="margin: 2px 0 0 0;">Carteirinha Digital do Atleta</h2>
-                <p class="muted small" style="margin: 4px 0 0 0;">Identificação oficial dentro da equipe.</p>
-              </div>
-              <button type="button" id="btnPrintCredential" class="ghost credential-print-btn">🖨️ Imprimir / Salvar PDF</button>
-            </div>
+<section id="credentialSection" class="view-section hidden">
+  <div class="panel credential-panel">
+    <div class="credential-header">
+      <div>
+        <span class="credential-kicker">CREDENCIAL OFICIAL • TEAM FT</span>
+        <h2 style="margin: 2px 0 0 0;">Carteirinha Digital do Atleta</h2>
+        <p class="muted small" style="margin: 4px 0 0 0;">Identificação oficial dentro da equipe.</p>
+      </div>
+      <button type="button" id="btnPrintCredential" class="ghost credential-print-btn">🖨️ Imprimir / Salvar PDF</button>
+    </div>
 
-            <div id="digitalCredentialCard" class="id-card">
-              <div class="id-card-glow" aria-hidden="true"></div>
-
-              <div class="id-card-top">
-                <div class="id-card-brand">
-                  <img src="fagnertateise_logo_sem_fundo.png" alt="Logo Fagner Tateisi BJJ">
-                  <div>
-                    <strong>TEAM FAGNER TATEISI BJJ</strong>
-                    <span>JIU-JITSU • IDENTIFICAÇÃO DE ATLETA</span>
-                  </div>
-                </div>
-                <span id="credStatusBadge" class="id-card-badge active">ATIVO</span>
-              </div>
-
-              <div class="id-card-body">
-                <div class="id-card-photo-wrap">
-                  <img id="credPhotoImg" class="hidden" alt="Foto do atleta">
-                  <div id="credPhotoFallback" class="avatar">FT</div>
-                </div>
-                <div class="id-card-info">
-                  <h3 id="credName">Nome do Atleta</h3>
-                  <div id="credBeltLine" class="id-card-belt">Faixa Branca • 0º Grau</div>
-                  <div class="id-card-meta">
-                    <div><small>CIDADE / UF</small><strong id="credLocation">—</strong></div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="id-card-footer">
-                <span>Team Fagner Tateisi • Uso interno e eventos</span>
-                <span id="credIdCode">ID: —</span>
-              </div>
-            </div>
+    <div id="digitalCredentialCard" class="id-card">
+      <div class="id-card-top">
+        <div class="id-card-brand">
+          <img src="fagnertateise_logo_sem_fundo.png" alt="Logo Fagner Tateisi BJJ">
+          <div>
+            <strong>TEAM FAGNER TATEISI BJJ</strong>
+            <span>JIU-JITSU • IDENTIFICAÇÃO DE ATLETA</span>
           </div>
-        </section>
+        </div>
+        <span id="credStatusBadge" class="id-card-badge active">ATIVO</span>
+      </div>
+
+      <div class="id-card-body">
+        <div class="id-card-photo-wrap">
+          <img id="credPhotoImg" class="hidden" alt="Foto do atleta">
+          <div id="credPhotoFallback" class="avatar">FT</div>
+        </div>
+        <div class="id-card-info">
+          <h3 id="credName">Nome do Atleta</h3>
+          <div id="credBeltLine" class="id-card-belt">Faixa Branca • 0º Grau</div>
+          <div class="id-card-meta">
+            <div><small>CIDADE / UF</small><strong id="credLocation">—</strong></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="id-card-footer">
+        <span>Team Fagner Tateisi • Uso interno e eventos</span>
+        <span id="credIdCode">ID: —</span>
+      </div>
+    </div>
+  </div>
+</section>
 
         <!-- Seção de Listagem de Alunos -->
         <section id="studentsSection" class="view-section hidden">
