@@ -3,73 +3,363 @@ const supabaseUrl = window.SUPABASE_URL;
 const supabaseKey = window.SUPABASE_ANON_KEY;
 const client = supabase.createClient(supabaseUrl, supabaseKey);
 
-// ==========================================
-// LOCALIDADES DO BRASIL (IBGE - ESTADOS E CIDADES)
-// ==========================================
-const IBGE_ESTADOS_URL = 'https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome';
-let cacheEstadosIBGE = null;
-const cacheCidadesIBGE = new Map();
 
-async function obterEstadosIBGE() {
-  if (Array.isArray(cacheEstadosIBGE) && cacheEstadosIBGE.length > 0) {
-    return cacheEstadosIBGE;
+
+// ==========================================
+// PRÉ-VALIDAÇÃO DE REDE, SESSÃO E PERMISSÕES
+// ==========================================
+function obterConfigApp() {
+  return window.APP_CONFIG || {};
+}
+
+function usuarioEhAdmin() {
+  return perfilAtualCache?.role === 'admin';
+}
+
+function validarRedeOnline(mensagem = 'Sem conexão com a internet. Verifique o sinal e tente novamente.') {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    if (typeof showToast === 'function') {
+      showToast(mensagem, 'error');
+    }
+    return false;
+  }
+  return true;
+}
+
+async function validarAcaoCritica({
+  requerSessao = true,
+  requerAdmin = false,
+  rotuloAcao = 'executar esta ação',
+  mensagemOffline = 'Sem conexão com a internet para ' + rotuloAcao + '.'
+} = {}) {
+  if (!validarRedeOnline(mensagemOffline)) {
+    return { ok: false, motivo: 'offline', session: null };
+  }
+
+  let session = null;
+  if (requerSessao || requerAdmin) {
+    const { data, error } = await client.auth.getSession();
+    if (error || !data?.session) {
+      if (typeof showToast === 'function') {
+        showToast('Sessão expirada ou inválida. Faça login novamente.', 'error');
+      }
+      return { ok: false, motivo: 'sem_sessao', session: null };
+    }
+    session = data.session;
+
+    if (!perfilAtualCache || String(perfilAtualCache.id) !== String(session.user.id)) {
+      if (typeof carregarPerfil === 'function') {
+        await carregarPerfil(session.user.id);
+      }
+    }
+  }
+
+  if (requerAdmin && !usuarioEhAdmin()) {
+    if (typeof showToast === 'function') {
+      showToast('Você não tem permissão de administrador para ' + rotuloAcao + '.', 'error');
+    }
+    return { ok: false, motivo: 'sem_permissao', session };
+  }
+
+  return { ok: true, motivo: null, session };
+}
+
+// ==========================================
+// FEEDBACK VISUAL (CARREGAMENTO + TOAST) E ANTI-CLIQUE DUPLO
+// ==========================================
+function setButtonLoading(button, isLoading, loadingText = "Processando...") {
+  if (!button) return;
+
+  if (isLoading) {
+    if (!button.dataset.originalHtml) {
+      button.dataset.originalHtml = button.innerHTML;
+    }
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    button.classList.add("btn-loading");
+    button.innerHTML = `<span class="btn-spinner" aria-hidden="true"></span><span>${loadingText}</span>`;
+  } else {
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    button.classList.remove("btn-loading");
+    if (button.dataset.originalHtml) {
+      button.innerHTML = button.dataset.originalHtml;
+      delete button.dataset.originalHtml;
+    }
+  }
+}
+
+function showToast(message, type = "info", duration = 3500) {
+  let container = document.getElementById("ux-toast-container");
+  if (!container) {
+    container = document.createElement("div");
+    container.id = "ux-toast-container";
+    container.setAttribute("aria-live", "polite");
+    document.body.appendChild(container);
+  }
+
+  const toast = document.createElement("div");
+  toast.className = `ux-toast ${type}`;
+  toast.textContent = message;
+  container.appendChild(toast);
+
+  requestAnimationFrame(() => {
+    toast.classList.add("show");
+  });
+
+  setTimeout(() => {
+    toast.classList.remove("show");
+    setTimeout(() => toast.remove(), 220);
+  }, duration);
+}
+
+// ==========================================
+// CACHE LOCAL DE DADOS RECENTES (RESILIÊNCIA OFFLINE)
+// ==========================================
+const CACHE_DADOS_PREFIXO = "ftbjj_recent_v1_";
+const CACHE_DADOS_TTL_PADRAO_MS = 1000 * 60 * 60 * 24; // 24 horas
+
+function montarChaveCacheDados(chave, userId = null) {
+  const escopoUsuario = userId ? String(userId) : (perfilAtualCache?.id ? String(perfilAtualCache.id) : "anon");
+  return `${CACHE_DADOS_PREFIXO}${escopoUsuario}_${String(chave)}`;
+}
+
+function salvarDadosRecentesCache(chave, dados, { userId = null } = {}) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    const payload = {
+      savedAt: Date.now(),
+      data: dados
+    };
+    localStorage.setItem(montarChaveCacheDados(chave, userId), JSON.stringify(payload));
+  } catch (err) {
+    console.warn("[Cache] Não foi possível salvar dados recentes:", chave, err);
+  }
+}
+
+function lerDadosRecentesCache(chave, { userId = null, maxAgeMs = CACHE_DADOS_TTL_PADRAO_MS } = {}) {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(montarChaveCacheDados(chave, userId));
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.savedAt !== "number" || !("data" in parsed)) {
+      return null;
+    }
+
+    const expirado = maxAgeMs > 0 && (Date.now() - parsed.savedAt) > maxAgeMs;
+    return {
+      data: parsed.data,
+      savedAt: parsed.savedAt,
+      expirado
+    };
+  } catch (err) {
+    console.warn("[Cache] Falha ao ler dados recentes:", chave, err);
+    return null;
+  }
+}
+
+async function consultarComCacheRecente({
+  chave,
+  fetcher,
+  userId = null,
+  maxAgeMs = CACHE_DADOS_TTL_PADRAO_MS,
+  onCacheHit = null,
+  avisoOffline = "A mostrar dados guardados recentemente (sem ligação estável)."
+}) {
+  const cacheEntry = lerDadosRecentesCache(chave, { userId, maxAgeMs });
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false && cacheEntry && !cacheEntry.expirado) {
+    if (typeof onCacheHit === "function") onCacheHit(cacheEntry.data, { fromCache: true, offline: true });
+    if (typeof showToast === "function") showToast(avisoOffline, "info", 3000);
+    return cacheEntry.data;
   }
 
   try {
-    const cachedSession = sessionStorage.getItem('ibge_estados_v1');
-    if (cachedSession) {
-      const parsed = JSON.parse(cachedSession);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        cacheEstadosIBGE = parsed;
-        return parsed;
-      }
+    const dadosFrescos = await fetcher();
+    salvarDadosRecentesCache(chave, dadosFrescos, { userId });
+    return dadosFrescos;
+  } catch (err) {
+    if (cacheEntry && !cacheEntry.expirado) {
+      if (typeof onCacheHit === "function") onCacheHit(cacheEntry.data, { fromCache: true, offline: true });
+      if (typeof showToast === "function") showToast(avisoOffline, "info", 3000);
+      return cacheEntry.data;
     }
-  } catch (_) {}
+    throw err;
+  }
+}
 
-  const resp = await fetch(IBGE_ESTADOS_URL);
-  if (!resp.ok) throw new Error('Falha ao consultar estados no IBGE');
-  const dados = await resp.json();
-  cacheEstadosIBGE = Array.isArray(dados) ? dados : [];
+// ==========================================
+// LOCALIDADES DO BRASIL (IBGE - ESTADOS E CIDADES)
+// ==========================================
+const ESTADOS_BRASIL_FALLBACK = [
+  { id: 12, sigla: 'AC', nome: 'Acre' },
+  { id: 27, sigla: 'AL', nome: 'Alagoas' },
+  { id: 16, sigla: 'AP', nome: 'Amapá' },
+  { id: 13, sigla: 'AM', nome: 'Amazonas' },
+  { id: 29, sigla: 'BA', nome: 'Bahia' },
+  { id: 23, sigla: 'CE', nome: 'Ceará' },
+  { id: 53, sigla: 'DF', nome: 'Distrito Federal' },
+  { id: 32, sigla: 'ES', nome: 'Espírito Santo' },
+  { id: 52, sigla: 'GO', nome: 'Goiás' },
+  { id: 21, sigla: 'MA', nome: 'Maranhão' },
+  { id: 51, sigla: 'MT', nome: 'Mato Grosso' },
+  { id: 50, sigla: 'MS', nome: 'Mato Grosso do Sul' },
+  { id: 31, sigla: 'MG', nome: 'Minas Gerais' },
+  { id: 15, sigla: 'PA', nome: 'Pará' },
+  { id: 25, sigla: 'PB', nome: 'Paraíba' },
+  { id: 41, sigla: 'PR', nome: 'Paraná' },
+  { id: 26, sigla: 'PE', nome: 'Pernambuco' },
+  { id: 22, sigla: 'PI', nome: 'Piauí' },
+  { id: 33, sigla: 'RJ', nome: 'Rio de Janeiro' },
+  { id: 24, sigla: 'RN', nome: 'Rio Grande do Norte' },
+  { id: 43, sigla: 'RS', nome: 'Rio Grande do Sul' },
+  { id: 11, sigla: 'RO', nome: 'Rondônia' },
+  { id: 14, sigla: 'RR', nome: 'Roraima' },
+  { id: 42, sigla: 'SC', nome: 'Santa Catarina' },
+  { id: 35, sigla: 'SP', nome: 'São Paulo' },
+  { id: 28, sigla: 'SE', nome: 'Sergipe' },
+  { id: 17, sigla: 'TO', nome: 'Tocantins' }
+];
+
+async function obterEstadosIBGE() {
+  if (typeof cacheEstadosIBGE !== 'undefined' && Array.isArray(cacheEstadosIBGE) && cacheEstadosIBGE.length > 0) {
+    return cacheEstadosIBGE;
+  }
+
+  const chaveStorage = 'ibge_estados_v1';
+
+  for (const storage of [
+    typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+    typeof localStorage !== 'undefined' ? localStorage : null
+  ]) {
+    if (!storage) continue;
+    try {
+      const raw = storage.getItem(chaveStorage);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          cacheEstadosIBGE = parsed;
+          return parsed;
+        }
+      }
+    } catch (_) {}
+  }
 
   try {
-    sessionStorage.setItem('ibge_estados_v1', JSON.stringify(cacheEstadosIBGE));
-  } catch (_) {}
-
-  return cacheEstadosIBGE;
+    const resp = await fetch(IBGE_ESTADOS_URL);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const dados = await resp.json();
+    if (Array.isArray(dados) && dados.length > 0) {
+      cacheEstadosIBGE = dados;
+      for (const storage of [
+        typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+        typeof localStorage !== 'undefined' ? localStorage : null
+      ]) {
+        if (!storage) continue;
+        try {
+          storage.setItem(chaveStorage, JSON.stringify(dados));
+        } catch (_) {}
+      }
+      return dados;
+    }
+    throw new Error('Lista de estados vazia');
+  } catch (err) {
+    console.warn('IBGE estados indisponível, usando lista local de contingência:', err?.message || err);
+    cacheEstadosIBGE = ESTADOS_BRASIL_FALLBACK;
+    return ESTADOS_BRASIL_FALLBACK;
+  }
 }
+
+if (typeof cacheCidadesIBGE === 'undefined' || !(cacheCidadesIBGE instanceof Map)) {
+  var cacheCidadesIBGE = new Map();
+}
+
+const CIDADES_FALLBACK_POR_UF = {
+  SP: [
+    'Adamantina', 'Álvares Machado', 'Americana', 'Araçatuba', 'Araraquara', 'Araras',
+    'Assis', 'Atibaia', 'Avaré', 'Barueri', 'Bauru', 'Birigui', 'Botucatu',
+    'Bragança Paulista', 'Caiabu', 'Campinas', 'Carapicuíba', 'Catanduva', 'Cotia',
+    'Cubatão', 'Diadema', 'Dracena', 'Embu das Artes', 'Fernandópolis', 'Ferraz de Vasconcelos',
+    'Franca', 'Francisco Morato', 'Franco da Rocha', 'Guarujá', 'Guarulhos', 'Hortolândia',
+    'Indaiatuba', 'Itapecerica da Serra', 'Itapetininga', 'Itapevi', 'Itaquaquecetuba',
+    'Itu', 'Jacareí', 'Jandira', 'Jaú', 'Jundiaí', 'Leme', 'Limeira', 'Lins',
+    'Lorena', 'Marília', 'Martinópolis', 'Mauá', 'Mogi das Cruzes', 'Mogi Guaçu',
+    'Osasco', 'Ourinhos', 'Paulínia', 'Piracicaba', 'Poá', 'Praia Grande',
+    'Presidente Bernardes', 'Presidente Epitácio', 'Presidente Prudente', 'Presidente Venceslau',
+    'Rancharia', 'Regente Feijó', 'Ribeirão Pires', 'Ribeirão Preto', 'Rio Claro',
+    'Salto', 'Santa Bárbara d\'Oeste', 'Santana de Parnaíba', 'Santo André', 'Santos',
+    'São Bernardo do Campo', 'São Caetano do Sul', 'São Carlos', 'São João da Boa Vista',
+    'São José do Rio Preto', 'São José dos Campos', 'São Paulo', 'São Vicente',
+    'Sertãozinho', 'Sorocaba', 'Sumaré', 'Suzano', 'Taboão da Serra', 'Tatuí',
+    'Taubaté', 'Teodoro Sampaio', 'Tupã', 'Valinhos', 'Várzea Paulista', 'Votorantim'
+  ],
+  PR: ['Curitiba', 'Londrina', 'Maringá', 'Ponta Grossa', 'Cascavel', 'Foz do Iguaçu'],
+  MG: ['Belo Horizonte', 'Uberlândia', 'Contagem', 'Juiz de Fora', 'Betim', 'Montes Claros'],
+  RJ: ['Rio de Janeiro', 'São Gonçalo', 'Duque de Caxias', 'Nova Iguaçu', 'Niterói', 'Campos dos Goytacazes'],
+  MS: ['Campo Grande', 'Dourados', 'Três Lagoas', 'Corumbá', 'Ponta Porã', 'Naviraí']
+};
 
 async function obterCidadesIBGEPorUF(siglaUF) {
   const ufLimpa = String(siglaUF || '').trim().toUpperCase();
   if (!ufLimpa) return [];
 
   if (cacheCidadesIBGE.has(ufLimpa)) {
-    return cacheCidadesIBGE.get(ufLimpa);
+    const cachedMap = cacheCidadesIBGE.get(ufLimpa);
+    if (Array.isArray(cachedMap) && cachedMap.length > 0) {
+      return cachedMap;
+    }
   }
 
   const sessionKey = `ibge_cidades_${ufLimpa}_v1`;
-  try {
-    const cachedSession = sessionStorage.getItem(sessionKey);
-    if (cachedSession) {
-      const parsed = JSON.parse(cachedSession);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        cacheCidadesIBGE.set(ufLimpa, parsed);
-        return parsed;
+  for (const storage of [
+    typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+    typeof localStorage !== 'undefined' ? localStorage : null
+  ]) {
+    if (!storage) continue;
+    try {
+      const raw = storage.getItem(sessionKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          cacheCidadesIBGE.set(ufLimpa, parsed);
+          return parsed;
+        }
       }
-    }
-  } catch (_) {}
-
-  const url = `https://servicodados.ibge.gov.br/api/v1/localidades/estados/${encodeURIComponent(ufLimpa)}/municipios?orderBy=nome`;
-  const resp = await fetch(url);
-  if (!resp.ok) throw new Error('Falha ao consultar municípios no IBGE');
-  const dados = await resp.json();
-  const lista = Array.isArray(dados) ? dados : [];
-  cacheCidadesIBGE.set(ufLimpa, lista);
+    } catch (_) {}
+  }
 
   try {
-    sessionStorage.setItem(sessionKey, JSON.stringify(lista));
-  } catch (_) {}
+    const url = `https://servicodados.ibge.gov.br/api/v1/localidades/estados/${encodeURIComponent(ufLimpa)}/municipios?orderBy=nome`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`Falha ao consultar municípios no IBGE (HTTP ${resp.status})`);
+    const dados = await resp.json();
+    const lista = Array.isArray(dados) ? dados : [];
 
-  return lista;
+    if (lista.length > 0) {
+      cacheCidadesIBGE.set(ufLimpa, lista);
+      for (const storage of [
+        typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+        typeof localStorage !== 'undefined' ? localStorage : null
+      ]) {
+        if (!storage) continue;
+        try {
+          storage.setItem(sessionKey, JSON.stringify(lista));
+        } catch (_) {}
+      }
+      return lista;
+    }
+
+    throw new Error('Lista de municípios vazia');
+  } catch (err) {
+    console.warn(`IBGE cidades indisponível para ${ufLimpa}, usando fallback local:`, err?.message || err);
+    const fallbackLista = (CIDADES_FALLBACK_POR_UF[ufLimpa] || []).map((nome) => ({ nome }));
+    if (fallbackLista.length > 0) {
+      cacheCidadesIBGE.set(ufLimpa, fallbackLista);
+    }
+    return fallbackLista;
+  }
 }
 
 function extrairUFDeCidadeSalva(valorCidade) {
@@ -144,7 +434,7 @@ async function popularSelectCidade(selectCidade, siglaUF, cidadeSelecionada = ''
   }
 
   const ufLimpa = String(siglaUF || '').trim().toUpperCase();
-  const cidadeLimpa = limparNomeCidadeSalva(cidadeSelecionada);
+  const cidadeLimpa = String(limparNomeCidadeSalva(cidadeSelecionada) || '').trim();
 
   if (!ufLimpa) {
     selectCidade.innerHTML = '<option value="">Selecione o estado primeiro</option>';
@@ -156,55 +446,103 @@ async function popularSelectCidade(selectCidade, siglaUF, cidadeSelecionada = ''
   selectCidade.innerHTML = '<option value="">Carregando cidades...</option>';
 
   try {
-    const municipios = await obterCidadesIBGEPorUF(ufLimpa);
+    const rawMunicipios = await obterCidadesIBGEPorUF(ufLimpa);
+    const municipios = Array.isArray(rawMunicipios) ? rawMunicipios : [];
+
     selectCidade.innerHTML = '<option value="">Selecione a cidade</option>';
 
-    let encontrou = false;
+    let valorParaSelecionar = '';
     municipios.forEach((mun) => {
+      const nomeMun = String(mun?.nome || '').trim();
+      if (!nomeMun) return;
+
       const opt = document.createElement('option');
-      opt.value = mun.nome;
-      opt.textContent = mun.nome;
-      if (cidadeLimpa && mun.nome.toLowerCase() === cidadeLimpa.toLowerCase()) {
-        opt.selected = true;
-        encontrou = true;
+      opt.value = nomeMun;
+      opt.textContent = nomeMun;
+      if (cidadeLimpa && nomeMun.toLowerCase() === cidadeLimpa.toLowerCase()) {
+        valorParaSelecionar = nomeMun;
       }
       selectCidade.appendChild(opt);
     });
 
-    if (cidadeLimpa && !encontrou) {
+    if (cidadeLimpa && !valorParaSelecionar) {
       const optExtra = document.createElement('option');
       optExtra.value = cidadeLimpa;
       optExtra.textContent = cidadeLimpa;
-      optExtra.selected = true;
       selectCidade.prepend(optExtra);
+      valorParaSelecionar = cidadeLimpa;
+    }
+
+    if (valorParaSelecionar) {
+      selectCidade.value = valorParaSelecionar;
     }
 
     selectCidade.disabled = false;
   } catch (err) {
-    console.error('Erro ao carregar cidades IBGE:', err);
+    console.warn('Falha ao carregar cidades IBGE, mantendo fallback:', err);
     selectCidade.innerHTML = '<option value="">Selecione a cidade</option>';
     if (cidadeLimpa) {
       const optFallback = document.createElement('option');
       optFallback.value = cidadeLimpa;
       optFallback.textContent = cidadeLimpa;
-      optFallback.selected = true;
       selectCidade.appendChild(optFallback);
+      selectCidade.value = cidadeLimpa;
     }
     selectCidade.disabled = false;
   }
 }
 
 async function definirEstadoECidade(selectEstado, selectCidade, estadoValor = '', cidadeValor = '') {
-  const ufDetectada = estadoValor || extrairUFDeCidadeSalva(cidadeValor);
-  const cidadeLimpa = limparNomeCidadeSalva(cidadeValor);
+  const estadoNormalizado = String(estadoValor || '').trim().toUpperCase();
+  const ufDetectada = estadoNormalizado || String(extrairUFDeCidadeSalva(cidadeValor) || '').trim().toUpperCase();
+  const cidadeLimpa = String(limparNomeCidadeSalva(cidadeValor) || '').trim();
 
   if (selectEstado && selectEstado.tagName === 'SELECT') {
-    const ufAplicada = await popularSelectEstado(selectEstado, ufDetectada);
-    await popularSelectCidade(selectCidade, ufAplicada || ufDetectada, cidadeLimpa);
-  } else if (selectCidade) {
+    let ufAplicada = ufDetectada;
+    try {
+      const aplicada = await popularSelectEstado(selectEstado, ufDetectada);
+      if (aplicada) {
+        ufAplicada = String(aplicada).trim().toUpperCase();
+      }
+    } catch (err) {
+      console.warn('Falha ao popular select de estados:', err);
+    }
+
+    if (selectCidade) {
+      if (selectCidade.tagName === 'SELECT') {
+        try {
+          await popularSelectCidade(selectCidade, ufAplicada || ufDetectada, cidadeLimpa);
+        } catch (err) {
+          console.warn('Falha ao popular select de cidades:', err);
+          if (cidadeLimpa) {
+            selectCidade.disabled = false;
+            selectCidade.innerHTML = `<option value="${escapeHtml(cidadeLimpa)}">${escapeHtml(cidadeLimpa)}</option>`;
+            selectCidade.value = cidadeLimpa;
+          } else {
+            selectCidade.innerHTML = '<option value="">Selecione o estado primeiro</option>';
+            selectCidade.disabled = true;
+          }
+        }
+      } else {
+        selectCidade.value = cidadeLimpa;
+      }
+    }
+    return;
+  }
+
+  if (selectCidade) {
     if (selectCidade.tagName === 'SELECT') {
       if (ufDetectada) {
-        await popularSelectCidade(selectCidade, ufDetectada, cidadeLimpa);
+        try {
+          await popularSelectCidade(selectCidade, ufDetectada, cidadeLimpa);
+        } catch (err) {
+          console.warn('Falha ao popular select de cidades:', err);
+          if (cidadeLimpa) {
+            selectCidade.disabled = false;
+            selectCidade.innerHTML = `<option value="${escapeHtml(cidadeLimpa)}">${escapeHtml(cidadeLimpa)}</option>`;
+            selectCidade.value = cidadeLimpa;
+          }
+        }
       } else if (cidadeLimpa) {
         selectCidade.disabled = false;
         selectCidade.innerHTML = `<option value="${escapeHtml(cidadeLimpa)}">${escapeHtml(cidadeLimpa)}</option>`;
@@ -224,17 +562,29 @@ function vincularSeletorEstadoCidade(estadoId, cidadeId) {
   const cidadeEl = cidadeId ? document.getElementById(cidadeId) : null;
 
   if (estadoEl && estadoEl.tagName === 'SELECT') {
-    popularSelectEstado(estadoEl, estadoEl.value || '').then((ufInicial) => {
-      if (cidadeEl && cidadeEl.tagName === 'SELECT') {
-        popularSelectCidade(cidadeEl, ufInicial || estadoEl.value || '', cidadeEl.value || '');
-      }
-    });
+    Promise.resolve(popularSelectEstado(estadoEl, estadoEl.value || ''))
+      .then((ufInicial) => {
+        if (cidadeEl && cidadeEl.tagName === 'SELECT') {
+          return Promise.resolve(
+            popularSelectCidade(cidadeEl, ufInicial || estadoEl.value || '', cidadeEl.value || '')
+          );
+        }
+        return null;
+      })
+      .catch((err) => {
+        console.warn('Falha ao inicializar estado/cidade:', err);
+      });
 
-    estadoEl.addEventListener('change', () => {
-      if (cidadeEl && cidadeEl.tagName === 'SELECT') {
-        popularSelectCidade(cidadeEl, estadoEl.value, '');
-      }
-    });
+    if (!estadoEl.dataset.boundCidadeSync) {
+      estadoEl.dataset.boundCidadeSync = 'true';
+      estadoEl.addEventListener('change', () => {
+        if (cidadeEl && cidadeEl.tagName === 'SELECT') {
+          Promise.resolve(popularSelectCidade(cidadeEl, estadoEl.value, '')).catch((err) => {
+            console.warn('Falha ao atualizar cidades ao trocar estado:', err);
+          });
+        }
+      });
+    }
   } else if (cidadeEl && cidadeEl.tagName === 'SELECT') {
     cidadeEl.disabled = false;
   }
@@ -1494,31 +1844,59 @@ document.getElementById('btnShareCheckinCard')?.addEventListener('click', async 
 async function carregarCheckinsHoje() {
   const container = document.getElementById('checkinsTodayList');
   const btnCheckin = document.getElementById('btnDoCheckin');
-  const hojeISO = obterDataLocalISO();
+  const countEl = document.getElementById('checkinTodayCount');
+  const searchInput = document.getElementById('checkinTodaySearch');
+  const beltFilter = document.getElementById('checkinTodayBeltFilter');
+  const hojeISO = typeof obterDataLocalISO === 'function'
+    ? obterDataLocalISO()
+    : new Date().toISOString().slice(0, 10);
 
-  const { data: { session } } = await client.auth.getSession();
-  const currentUserId = session?.user?.id || null;
+  let session = null;
+  try {
+    const { data: sessionData } = await client.auth.getSession();
+    session = sessionData?.session || null;
+  } catch (_) {
+    session = null;
+  }
 
-  const { data, error } = await client
-    .from('check_ins')
-    .select('*')
-    .eq('checkin_date', hojeISO)
-    .order('checked_in_at', { ascending: false });
+  const currentUserId = session?.user?.id || (typeof perfilAtualCache !== 'undefined' ? perfilAtualCache?.id : null) || null;
 
-  if (error) {
-    console.warn('Aviso ao carregar check_ins de hoje:', error.message);
+  let lista = [];
+  try {
+    const dados = await consultarComCacheRecente({
+      chave: `ftbjj_cache_checkins_hoje_${hojeISO}`,
+      userId: currentUserId,
+      fetcher: async () => {
+        const { data: rows, error } = await client
+          .from('check_ins')
+          .select('*')
+          .eq('checkin_date', hojeISO)
+          .order('checked_in_at', { ascending: false });
+
+        if (error) {
+          throw new Error(error.message || 'Erro ao carregar check_ins de hoje');
+        }
+        return Array.isArray(rows) ? rows : [];
+      },
+      avisoOffline: 'Exibindo check-ins de hoje salvos recentemente.'
+    });
+
+    lista = Array.isArray(dados) ? dados : [];
+  } catch (err) {
+    console.warn('Aviso ao carregar check_ins de hoje:', err?.message || err);
     if (container) {
       container.innerHTML = '<div class="empty">Não foi possível carregar os check-ins de hoje.</div>';
     }
     return;
   }
 
-  const lista = Array.isArray(data) ? data : [];
   const meuCheckinHoje = currentUserId
     ? lista.find((item) => String(item.user_id) === String(currentUserId)) || null
     : null;
 
-  atualizarVisibilidadeShareCheckin(meuCheckinHoje);
+  if (typeof atualizarVisibilidadeShareCheckin === 'function') {
+    atualizarVisibilidadeShareCheckin(meuCheckinHoje);
+  }
 
   if (btnCheckin) {
     if (meuCheckinHoje) {
@@ -1530,35 +1908,94 @@ async function carregarCheckinsHoje() {
     }
   }
 
-  await carregarMinhaOfensivaTreinos();
+  if (typeof carregarMinhaOfensivaTreinos === 'function') {
+    await carregarMinhaOfensivaTreinos();
+  }
 
   if (!container) return;
 
   if (lista.length === 0) {
+    if (countEl) countEl.textContent = '0 presenças';
     container.innerHTML = '<div class="empty">Nenhum check-in registrado hoje ainda. Seja o primeiro!</div>';
     return;
   }
 
-  container.innerHTML = lista.map((chk) => {
-    const horaFmt = chk.checked_in_at
-      ? new Date(chk.checked_in_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-      : '';
-    return `
-      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px;">
-        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-          <strong>${escapeHtml(chk.student_name || 'Atleta')}</strong>
-          ${renderizarFaixaComListras(chk.belt || 'Branca')}
+  const normalizarTexto = (v) =>
+    String(v || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  function renderListaHoje() {
+    const termo = normalizarTexto(searchInput?.value || '');
+    const faixaFiltro = beltFilter?.value || '';
+
+    const filtrados = lista.filter((chk) => {
+      const faixaNorm = typeof normalizarFaixa === 'function'
+        ? normalizarFaixa(chk.belt || 'Branca')
+        : (chk.belt || 'Branca');
+      const bateFaixa = !faixaFiltro || faixaNorm === faixaFiltro;
+      const bateBusca = !termo || normalizarTexto(`${chk.student_name || ''} ${faixaNorm}`).includes(termo);
+      return bateFaixa && bateBusca;
+    });
+
+    if (countEl) {
+      countEl.textContent = `${filtrados.length} ${filtrados.length === 1 ? 'presença' : 'presenças'}`;
+    }
+
+    if (filtrados.length === 0) {
+      container.innerHTML = '<div class="empty">Nenhum check-in encontrado para este filtro.</div>';
+      return;
+    }
+
+    container.innerHTML = filtrados.map((chk) => {
+      const horaFmt = chk.checked_in_at
+        ? new Date(chk.checked_in_at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+        : '';
+      const nomeSeg = typeof escapeHtml === 'function'
+        ? escapeHtml(chk.student_name || 'Atleta')
+        : (chk.student_name || 'Atleta');
+      const faixaHtml = typeof renderizarFaixaComListras === 'function'
+        ? renderizarFaixaComListras(chk.belt || 'Branca')
+        : (chk.belt || 'Branca');
+      const horaSeg = typeof escapeHtml === 'function' ? escapeHtml(horaFmt) : horaFmt;
+
+      return `
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <strong>${nomeSeg}</strong>
+            ${faixaHtml}
+          </div>
+          <small class="muted">${horaSeg}</small>
         </div>
-        <small class="muted">${escapeHtml(horaFmt)}</small>
-      </div>
-    `;
-  }).join('');
+      `;
+    }).join('');
+  }
+
+  if (searchInput) searchInput.oninput = renderListaHoje;
+  if (beltFilter) beltFilter.onchange = renderListaHoje;
+
+  renderListaHoje();
 }
 
 const btnDoCheckinEl = document.getElementById('btnDoCheckin');
 if (btnDoCheckinEl) {
+  if (!btnDoCheckinEl.dataset.labelOriginal) {
+    btnDoCheckinEl.dataset.labelOriginal = btnDoCheckinEl.textContent.trim() || '🥋 Fazer Check-in de Hoje';
+  }
+
   btnDoCheckinEl.addEventListener('click', async () => {
-    const { data: { session } } = await client.auth.getSession();
+    const labelOriginal = btnDoCheckinEl.dataset.labelOriginal || '🥋 Fazer Check-in de Hoje';
+
+    let session = null;
+    try {
+      const { data: sessionData } = await client.auth.getSession();
+      session = sessionData?.session || null;
+    } catch (_) {
+      session = null;
+    }
+
     if (!session) {
       mostrarMensagem('checkinMessage', 'Você precisa estar logado para fazer check-in.', 'error');
       return;
@@ -1572,40 +2009,267 @@ if (btnDoCheckinEl) {
     btnDoCheckinEl.disabled = true;
     btnDoCheckinEl.textContent = 'Registrando...';
 
-    const { data: inserido, error } = await client
-      .from('check_ins')
-      .insert([{
+    try {
+      const { data: existentesHoje, error: errBusca } = await client
+        .from('check_ins')
+        .select('id, checked_in_at, checkin_date, student_name, belt, user_id')
+        .eq('user_id', session.user.id)
+        .eq('checkin_date', hojeISO)
+        .limit(1);
+
+      if (!errBusca && Array.isArray(existentesHoje) && existentesHoje.length > 0) {
+        if (typeof atualizarVisibilidadeShareCheckin === 'function') {
+          atualizarVisibilidadeShareCheckin(existentesHoje[0]);
+        }
+        mostrarMensagem('checkinMessage', 'Você já registrou seu check-in hoje!', 'success');
+        if (typeof carregarCheckinsHoje === 'function') await carregarCheckinsHoje();
+        return;
+      }
+
+      const { data: inserido, error } = await client
+        .from('check_ins')
+        .insert([{
+          user_id: session.user.id,
+          student_name: nomeAtleta,
+          belt: faixaAtleta,
+          checkin_date: hojeISO,
+          checked_in_at: agoraIso
+        }])
+        .select()
+        .single();
+
+      if (error) {
+        throw new Error(error.message || 'Erro ao registrar check-in');
+      }
+
+      try {
+        [sessionStorage, localStorage].forEach((storage) => {
+          if (!storage) return;
+          Object.keys(storage).forEach((k) => {
+            if (k.startsWith('ftbjj_cache_') && k.includes('checkin')) {
+              storage.removeItem(k);
+            }
+          });
+        });
+      } catch (_) {}
+
+      const registroFinal = inserido || {
         user_id: session.user.id,
         student_name: nomeAtleta,
         belt: faixaAtleta,
         checkin_date: hojeISO,
         checked_in_at: agoraIso
-      }])
-      .select()
-      .single();
+      };
 
-    if (error) {
-      console.error('Erro ao registrar check-in:', error);
-      mostrarMensagem('checkinMessage', 'Erro ao registrar check-in: ' + error.message, 'error');
+      if (typeof atualizarVisibilidadeShareCheckin === 'function') {
+        atualizarVisibilidadeShareCheckin(registroFinal);
+      }
+
+      mostrarMensagem('checkinMessage', 'Check-in confirmado! Agora você já pode compartilhar no Instagram.', 'success');
+
+      if (typeof carregarCheckinsHoje === 'function') {
+        await carregarCheckinsHoje();
+      }
+      if (perfilAtualCache?.role === 'admin' && typeof carregarRelatorioMensalCheckins === 'function') {
+        await carregarRelatorioMensalCheckins();
+      }
+    } catch (err) {
+      console.error('Erro ao registrar check-in:', err);
+      mostrarMensagem('checkinMessage', 'Erro ao registrar check-in: ' + (err?.message || err), 'error');
+    } finally {
       btnDoCheckinEl.disabled = false;
-      btnDoCheckinEl.textContent = '🥋 Fazer Check-in de Hoje';
+      btnDoCheckinEl.textContent = labelOriginal;
+    }
+  });
+}
+
+async function carregarRelatorioMensalCheckins() {
+  const tbody = document.getElementById('checkinMonthlyReportTable');
+  const monthInput = document.getElementById('checkinReportMonth');
+  if (!tbody) return;
+
+  if (monthInput && !monthInput.value) {
+    monthInput.value = obterMesAtualISO();
+  }
+  const mesRef = monthInput?.value || obterMesAtualISO();
+
+  let session = null;
+  try {
+    const { data: sessionData } = await client.auth.getSession();
+    session = sessionData?.session || null;
+  } catch (_) {
+    session = null;
+  }
+
+  if (!session) return;
+
+  const isAdmin = perfilAtualCache?.role === 'admin';
+  if (!isAdmin) {
+    tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 10px;">Acesso restrito a professor/administrador.</td></tr>';
+    return;
+  }
+
+  const [anoStr, mesStr] = String(mesRef).split('-');
+  const ano = parseInt(anoStr, 10);
+  const mes = parseInt(mesStr, 10);
+  const inicioMes = `${anoStr}-${mesStr}-01`;
+  const ultimoDia = new Date(ano, mes, 0).getDate();
+  const fimMes = `${anoStr}-${mesStr}-${String(ultimoDia).padStart(2, '0')}`;
+
+  tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 10px;">Carregando relatório de presenças...</td></tr>';
+
+  let alunosRows = [];
+  let checkinsRows = [];
+
+  try {
+    const pacote = await consultarComCacheRecente({
+      chave: `ftbjj_cache_checkins_mensal_${mesRef}`,
+      userId: session.user.id,
+      fetcher: async () => {
+        const [resAlunos, resCheckins] = await Promise.all([
+          client
+            .from('profiles')
+            .select('id, full_name, belt, is_active')
+            .neq('is_active', false)
+            .order('full_name', { ascending: true }),
+          client
+            .from('check_ins')
+            .select('user_id, student_name, belt, checkin_date, checked_in_at')
+            .gte('checkin_date', inicioMes)
+            .lte('checkin_date', fimMes)
+        ]);
+
+        if (resAlunos.error || resCheckins.error) {
+          throw new Error(resAlunos.error?.message || resCheckins.error?.message || 'Erro ao carregar relatório mensal de check-ins.');
+        }
+
+        return {
+          alunos: Array.isArray(resAlunos.data) ? resAlunos.data : [],
+          checkins: Array.isArray(resCheckins.data) ? resCheckins.data : []
+        };
+      },
+      avisoOffline: `Exibindo relatório de check-ins de ${mesRef} salvo em cache.`
+    });
+
+    alunosRows = Array.isArray(pacote?.alunos) ? pacote.alunos : [];
+    checkinsRows = Array.isArray(pacote?.checkins) ? pacote.checkins : [];
+  } catch (err) {
+    console.error('Erro em carregarRelatorioMensalCheckins:', err);
+    tbody.innerHTML = '<tr><td colspan="4" style="padding: 10px; color: #ff6b6b;">Erro ao carregar relatório mensal de check-ins.</td></tr>';
+    return;
+  }
+
+  const resumoPorAluno = new Map();
+
+  alunosRows.forEach((aluno) => {
+    resumoPorAluno.set(String(aluno.id), {
+      studentName: aluno.full_name || 'Atleta',
+      belt: normalizarFaixa(aluno.belt || 'Branca'),
+      count: 0,
+      lastCheckin: null
+    });
+  });
+
+  checkinsRows.forEach((chk) => {
+    const key = String(chk.user_id);
+    if (!resumoPorAluno.has(key)) {
+      resumoPorAluno.set(key, {
+        studentName: chk.student_name || 'Atleta',
+        belt: normalizarFaixa(chk.belt || 'Branca'),
+        count: 0,
+        lastCheckin: null
+      });
+    }
+    const atual = resumoPorAluno.get(key);
+    atual.count += 1;
+    const dataRef = chk.checked_in_at || chk.checkin_date;
+    if (!atual.lastCheckin || new Date(dataRef) > new Date(atual.lastCheckin)) {
+      atual.lastCheckin = dataRef;
+    }
+  });
+
+  const todasLinhas = [...resumoPorAluno.values()].sort((a, b) => {
+    if (b.count !== a.count) return b.count - a.count;
+    return a.studentName.localeCompare(b.studentName, 'pt-BR');
+  });
+
+  const searchInput = document.getElementById('checkinReportSearch');
+  const beltFilter = document.getElementById('checkinReportBeltFilter');
+  const summaryEl = document.getElementById('checkinReportSummary');
+  const exportBtn = document.getElementById('exportCheckinsCsvBtn');
+
+  const normalizarBusca = (v) =>
+    String(v || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+
+  let linhasFiltradasAtual = [...todasLinhas];
+
+  function renderRelatorio() {
+    const termo = normalizarBusca(searchInput?.value || '');
+    const faixaFiltro = beltFilter?.value || '';
+
+    linhasFiltradasAtual = todasLinhas.filter((item) => {
+      const bateNome = !termo || normalizarBusca(`${item.studentName} ${item.belt}`).includes(termo);
+      const bateFaixa = !faixaFiltro || item.belt === faixaFiltro;
+      return bateNome && bateFaixa;
+    });
+
+    if (summaryEl) {
+      const totalTreinos = linhasFiltradasAtual.reduce((acc, i) => acc + (Number(i.count) || 0), 0);
+      const ativosComTreino = linhasFiltradasAtual.filter((i) => i.count > 0).length;
+      summaryEl.textContent = `${linhasFiltradasAtual.length} atletas • ${ativosComTreino} com treino • ${totalTreinos} check-ins`;
+    }
+
+    if (linhasFiltradasAtual.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 10px;">Nenhum registro encontrado para o filtro.</td></tr>';
       return;
     }
 
-    atualizarVisibilidadeShareCheckin(inserido || {
-      user_id: session.user.id,
-      student_name: nomeAtleta,
-      belt: faixaAtleta,
-      checkin_date: hojeISO,
-      checked_in_at: agoraIso
-    });
+    tbody.innerHTML = linhasFiltradasAtual.map((item) => {
+      const ultimoFmt = item.lastCheckin
+        ? new Date(item.lastCheckin).toLocaleDateString('pt-BR')
+        : '-';
+      return `
+        <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
+          <td style="padding: 9px 8px;"><strong>${escapeHtml(item.studentName)}</strong></td>
+          <td style="padding: 9px 8px;">${renderizarFaixaComListras(item.belt)}</td>
+          <td style="padding: 9px 8px;"><span class="badge">${item.count} ${item.count === 1 ? 'treino' : 'treinos'}</span></td>
+          <td style="padding: 9px 8px;">${escapeHtml(ultimoFmt)}</td>
+        </tr>
+      `;
+    }).join('');
+  }
 
-    mostrarMensagem('checkinMessage', 'Check-in confirmado! Agora você já pode compartilhar no Instagram.', 'success');
-    await carregarCheckinsHoje();
-    if (perfilAtualCache?.role === 'admin') {
-      await carregarRelatorioMensalCheckins();
-    }
-  });
+  if (searchInput) searchInput.oninput = renderRelatorio;
+  if (beltFilter) beltFilter.onchange = renderRelatorio;
+
+  if (exportBtn) {
+    exportBtn.onclick = () => {
+      if (!linhasFiltradasAtual.length) return;
+      const escapar = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const cabecalho = ['Atleta', 'Faixa', 'Treinos no Mes', 'Ultimo Check-in'].map(escapar).join(';');
+      const corpo = linhasFiltradasAtual.map((item) => {
+        const ultimoFmt = item.lastCheckin
+          ? new Date(item.lastCheckin).toLocaleDateString('pt-BR')
+          : '-';
+        return [item.studentName, item.belt, item.count, ultimoFmt].map(escapar).join(';');
+      });
+      const blob = new Blob(['\uFEFF' + [cabecalho, ...corpo].join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `checkins-mensal-${mesRef}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+  }
+
+  renderRelatorio();
 }
 
 async function carregarRelatorioMensalCheckins() {
@@ -2164,26 +2828,35 @@ if (logoutBtnEl) {
 }
 
 async function verificarSessao() {
-  const { data: { session } } = await client.auth.getSession();
-  if (session) {
-    document.getElementById('authView')?.classList.add('hidden');
-    document.getElementById('appView')?.classList.remove('hidden');
-    document.getElementById('logoutBtn')?.classList.remove('hidden');
-    await carregarPerfil(session.user.id);
-    sincronizarUsuarioOneSignal(session.user.id);
-    carregarCheckinsHoje();
-    carregarBibliotecaTecnicas();
-    carregarMeusAvisosFinanceiros(session.user.id);
-    carregarSubidasDeFaixa();
-    carregarComunicados();
-    carregarEnquetes();
-    carregarAniversariantesDoMes();
-    carregarOpcoesMarcacaoMural();
-    carregarMuralPostagens();
-  } else {
-    document.getElementById('authView')?.classList.remove('hidden');
-    document.getElementById('appView')?.classList.add('hidden');
-    document.getElementById('logoutBtn')?.classList.add('hidden');
+  try {
+    const { data: { session } } = await client.auth.getSession();
+    if (session) {
+      document.getElementById('authView')?.classList.add('hidden');
+      document.getElementById('appView')?.classList.remove('hidden');
+      document.getElementById('logoutBtn')?.classList.remove('hidden');
+
+      if (navigator.onLine === false && typeof showToast === 'function') {
+        showToast('Sem conexão com a internet. Exibindo dados salvos recentemente.', 'info', 4000);
+      }
+
+      await carregarPerfil(session.user.id);
+      sincronizarUsuarioOneSignal(session.user.id);
+      carregarCheckinsHoje();
+      carregarBibliotecaTecnicas();
+      carregarMeusAvisosFinanceiros(session.user.id);
+      carregarSubidasDeFaixa();
+      carregarComunicados();
+      carregarEnquetes();
+      carregarAniversariantesDoMes();
+      carregarOpcoesMarcacaoMural();
+      carregarMuralPostagens();
+    } else {
+      document.getElementById('authView')?.classList.remove('hidden');
+      document.getElementById('appView')?.classList.add('hidden');
+      document.getElementById('logoutBtn')?.classList.add('hidden');
+    }
+  } catch (err) {
+    console.warn('Erro ao verificar sessão:', err);
   }
 }
 
@@ -2396,75 +3069,92 @@ function atualizarCarteirinhaDigital() {
 }
 
 async function carregarPerfil(userId) {
-  const { data } = await client.from('profiles').select('*').eq('id', userId).single();
-  if (data) {
-    perfilAtualCache = data;
-    const welcomeEl = document.getElementById('welcomeName');
-    if (welcomeEl && data.full_name) {
-      welcomeEl.textContent = data.full_name.split(' ')[0];
-    }
-    atualizarExibicaoAvatar(data.avatar_url, data.full_name);
+  const { data, error } = await client.from('profiles').select('*').eq('id', userId).single();
+  if (error || !data) return;
 
-    const setVal = (id, val) => {
-      const el = document.getElementById(id);
-      if (el) el.value = val !== null && val !== undefined ? val : '';
-    };
+  perfilAtualCache = data;
+  const welcomeEl = document.getElementById('welcomeName');
+  if (welcomeEl && data.full_name) {
+    welcomeEl.textContent = data.full_name.split(' ')[0];
+  }
+  atualizarExibicaoAvatar(data.avatar_url, data.full_name);
 
-    setVal('pName', data.full_name);
-    setVal('pBirth', data.birth_date);
-    setVal('pAge', calcularIdade(data.birth_date));
-    setVal('pPhone', data.phone);
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val !== null && val !== undefined ? val : '';
+  };
+
+  setVal('pName', data.full_name);
+  setVal('pBirth', data.birth_date);
+  setVal('pAge', calcularIdade(data.birth_date));
+  setVal('pPhone', data.phone);
+
+  try {
     await definirEstadoECidade(
       document.getElementById('pState'),
       document.getElementById('pCity'),
       data.state || '',
       data.city || ''
     );
-    setVal('pSex', data.sex);
-    setVal('pBelt', normalizarFaixa(data.belt));
-    setVal('pDegree', data.degree || 0);
-    setVal('pWeight', data.weight);
-    setVal('pCategory', data.weight_category);
+  } catch (err) {
+    console.warn('Falha ao carregar estado/cidade no perfil:', err);
+  }
 
-    setVal('pGuardianName', data.guardian_name);
-    setVal('pGuardianPhone', data.guardian_phone);
-    verificarMenorIdade(data.birth_date, [
-      document.getElementById('pGuardianNameWrap'),
-      document.getElementById('pGuardianPhoneWrap')
-    ]);
+  setVal('pSex', data.sex);
+  setVal('pBelt', normalizarFaixa(data.belt));
+  setVal('pDegree', data.degree || 0);
+  setVal('pWeight', data.weight);
+  setVal('pCategory', data.weight_category);
 
-    const idadePerfil = calcularIdade(data.birth_date);
-    const wrapTermo = document.getElementById('pTermoUploadWrap');
-    const statusTermo = document.getElementById('termoStatusAtual');
+  setVal('pGuardianName', data.guardian_name);
+  setVal('pGuardianPhone', data.guardian_phone);
+  verificarMenorIdade(data.birth_date, [
+    document.getElementById('pGuardianNameWrap'),
+    document.getElementById('pGuardianPhoneWrap')
+  ]);
 
-    if (idadePerfil !== '' && idadePerfil < 18) {
-      wrapTermo?.classList.remove('hidden');
-      if (statusTermo) {
-        if (data.termo_assinado_url) {
-          statusTermo.innerHTML = `✅ Documento enviado! <a href="${escapeHtml(data.termo_assinado_url)}" target="_blank" style="color: #d4af37; text-decoration: underline;">Ver arquivo atual</a>`;
-        } else {
-          statusTermo.innerHTML = `<span style="color: #e74c3c;">⚠️ Nenhum termo assinado enviado ainda.</span>`;
-        }
+  const idadePerfil = calcularIdade(data.birth_date);
+  const wrapTermo = document.getElementById('pTermoUploadWrap');
+  const statusTermo = document.getElementById('termoStatusAtual');
+
+  if (idadePerfil !== '' && idadePerfil < 18) {
+    wrapTermo?.classList.remove('hidden');
+    if (statusTermo) {
+      if (data.termo_assinado_url) {
+        statusTermo.innerHTML = `✅ Documento enviado! <a href="${escapeHtml(data.termo_assinado_url)}" target="_blank" style="color: #d4af37; text-decoration: underline;">Ver arquivo atual</a>`;
+      } else {
+        statusTermo.innerHTML = `<span style="color: #e74c3c;">⚠️ Nenhum termo assinado enviado ainda.</span>`;
       }
-    } else {
-      wrapTermo?.classList.add('hidden');
     }
+  } else {
+    wrapTermo?.classList.add('hidden');
+  }
 
-    const hasHealth = data.has_health_issue ? 'true' : 'false';
-    setVal('pHealthIssue', hasHealth);
-    setVal('pHealthDetails', data.health_issue_details);
-    verificarSaude(hasHealth, document.getElementById('pHealthDetailsWrap'));
+  const hasHealth = data.has_health_issue ? 'true' : 'false';
+  setVal('pHealthIssue', hasHealth);
+  setVal('pHealthDetails', data.health_issue_details);
+  verificarSaude(hasHealth, document.getElementById('pHealthDetailsWrap'));
 
-    setVal('pPhotoAuth', data.photo_authorization === false ? 'false' : 'true');
+  setVal('pPhotoAuth', data.photo_authorization === false ? 'false' : 'true');
 
-    atualizarCarteirinhaDigital();
-    renderizarBlocoBibliotecaTecnicas();
+  atualizarCarteirinhaDigital();
+  renderizarBlocoBibliotecaTecnicas();
 
-    if (data.role === 'admin') {
-      document.querySelectorAll('.admin-only').forEach(el => el.classList.remove('hidden'));
+  const adminElements = document.querySelectorAll('.admin-only');
+  if (data.role === 'admin') {
+    adminElements.forEach(el => el.classList.remove('hidden'));
+    try {
       if (typeof carregarCodigosConvite === 'function') carregarCodigosConvite();
-      carregarRelatorioMensalCheckins();
+    } catch (err) {
+      console.warn('Falha ao carregar códigos de convite:', err);
     }
+    try {
+      if (typeof carregarRelatorioMensalCheckins === 'function') carregarRelatorioMensalCheckins();
+    } catch (err) {
+      console.warn('Falha ao carregar relatório mensal de check-ins:', err);
+    }
+  } else {
+    adminElements.forEach(el => el.classList.add('hidden'));
   }
 }
 
@@ -2616,27 +3306,69 @@ async function carregarComunicados() {
   const container = document.getElementById('announcements');
   if (!container) return;
 
-  const { data, error } = await client.from('announcements').select('*').order('created_at', { ascending: false });
+  let data = [];
+  let falhouSemCache = false;
 
-  if (error || !data || data.length === 0) {
+  try {
+    const retornada = await consultarComCacheRecente({
+      chave: 'ftbjj_cache_comunicados',
+      fetcher: async () => {
+        const { data: rows, error } = await client
+          .from('announcements')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (error) {
+          throw new Error(error.message || 'Erro ao carregar comunicados');
+        }
+        return Array.isArray(rows) ? rows : [];
+      },
+      avisoOffline: 'Exibindo comunicados salvos recentemente (sem conexão estável).'
+    });
+    data = Array.isArray(retornada) ? retornada : [];
+  } catch (err) {
+    console.error('Erro em carregarComunicados:', err);
+    falhouSemCache = true;
+    data = [];
+  }
+
+  if (falhouSemCache && data.length === 0) {
+    container.innerHTML = '<div class="empty">Não foi possível carregar os comunicados no momento.</div>';
+    return;
+  }
+
+  if (data.length === 0) {
+    listaComunicadosAtual = [];
     container.innerHTML = '<div class="empty">Nenhum comunicado publicado no momento.</div>';
     return;
   }
 
   listaComunicadosAtual = data;
 
-  const { data: { user } } = await client.auth.getUser();
-  let isAdmin = false;
-  if (user) {
-    const { data: profile } = await client.from('profiles').select('role').eq('id', user.id).single();
-    isAdmin = profile && profile.role === 'admin';
+  let isAdmin = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.role === 'admin';
+  if (!isAdmin && navigator.onLine !== false) {
+    try {
+      const { data: authData } = await client.auth.getUser();
+      const user = authData?.user;
+      if (user) {
+        const { data: profile } = await client
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .single();
+        isAdmin = Boolean(profile && profile.role === 'admin');
+      }
+    } catch (_) {
+      isAdmin = false;
+    }
   }
 
   container.innerHTML = data.map(a => {
+    const safeId = escapeHtml(String(a.id ?? ''));
     const botoesAdmin = isAdmin ? `
       <div style="margin-top: 10px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.1); display: flex; gap: 8px;">
-        <button type="button" onclick="abrirModalEditarComunicado('${a.id}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
-        <button type="button" onclick="deletarComunicado('${a.id}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
+        <button type="button" onclick="abrirModalEditarComunicado('${safeId}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
+        <button type="button" onclick="deletarComunicado('${safeId}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
       </div>
     ` : '';
 
@@ -2644,15 +3376,217 @@ async function carregarComunicados() {
       ? `<img src="${escapeHtml(a.image_url)}" alt="${escapeHtml(a.title || 'Imagem do comunicado')}" style="width: 100%; max-height: 420px; object-fit: contain; border-radius: 8px; margin-top: 10px; display: block; background: rgba(0, 0, 0, 0.25);" loading="lazy">`
       : '';
 
+    const dataFormatada = a.created_at ? new Date(a.created_at).toLocaleDateString('pt-BR') : '';
+
     return `
       <article class="announcement-card">
         <span class="badge">${escapeHtml(a.kind || 'Comunicado')}</span>
-        <h3>${escapeHtml(a.title)}</h3>
-        <p>${escapeHtml(a.body)}</p>
+        <h3>${escapeHtml(a.title || '')}</h3>
+        <p>${escapeHtml(a.body || '')}</p>
         ${imagemHtml}
-        <small>${new Date(a.created_at).toLocaleDateString('pt-BR')}</small>
+        <small>${escapeHtml(dataFormatada)}</small>
         ${botoesAdmin}
       </article>
+    `;
+  }).join('');
+}
+
+async function carregarEnquetes() {
+  const container = document.getElementById('pollsContainer');
+  if (!container) return;
+
+  let payload = { polls: [], votes: [] };
+  let falhouSemCache = false;
+
+  try {
+    const retornada = await consultarComCacheRecente({
+      chave: 'ftbjj_cache_enquetes_votos',
+      fetcher: async () => {
+        const { data: polls, error: pollsError } = await client
+          .from('polls')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (pollsError) {
+          throw new Error(pollsError.message || 'Erro ao carregar enquetes');
+        }
+
+        const { data: votes, error: votesError } = await client
+          .from('poll_votes')
+          .select('*, profiles:user_id(full_name)');
+
+        if (votesError) {
+          throw new Error(votesError.message || 'Erro ao carregar votos das enquetes');
+        }
+
+        return {
+          polls: Array.isArray(polls) ? polls : [],
+          votes: Array.isArray(votes) ? votes : []
+        };
+      },
+      avisoOffline: 'Exibindo enquetes salvas recentemente (sem conexão estável).'
+    });
+
+    if (retornada && typeof retornada === 'object') {
+      payload = retornada;
+    }
+  } catch (err) {
+    console.error('Erro em carregarEnquetes:', err);
+    falhouSemCache = true;
+    payload = { polls: [], votes: [] };
+  }
+
+  const polls = Array.isArray(payload.polls) ? payload.polls : [];
+  const votes = Array.isArray(payload.votes) ? payload.votes : [];
+
+  if (falhouSemCache && polls.length === 0) {
+    container.innerHTML = '<div class="empty">Não foi possível carregar as enquetes no momento.</div>';
+    return;
+  }
+
+  if (polls.length === 0) {
+    listaEnquetesAtual = [];
+    container.innerHTML = '<div class="empty">Nenhuma enquete ativa no momento.</div>';
+    return;
+  }
+
+  listaEnquetesAtual = polls;
+
+  let isAdmin = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.role === 'admin';
+  let currentUserId = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.id ? perfilAtualCache.id : null;
+
+  try {
+    if (!currentUserId && navigator.onLine !== false) {
+      const { data: authData } = await client.auth.getUser();
+      currentUserId = authData?.user?.id || null;
+    }
+    if (!isAdmin && currentUserId && navigator.onLine !== false) {
+      const { data: profile } = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', currentUserId)
+        .single();
+      isAdmin = Boolean(profile && profile.role === 'admin');
+    }
+  } catch (_) {}
+
+  container.innerHTML = polls.map(poll => {
+    const safePollId = escapeHtml(String(poll.id ?? ''));
+    const pollVotes = votes.filter(v => String(v.poll_id) === String(poll.id));
+    const totalVotos = pollVotes.length;
+    const jaVotou = currentUserId
+      ? pollVotes.some(v => String(v.user_id) === String(currentUserId))
+      : false;
+
+    const dataFormatada = poll.event_date
+      ? new Date(poll.event_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+      : 'Data a definir';
+
+    let listaVotantesHtml = '';
+    if (isAdmin) {
+      const nomesVotantes = pollVotes
+        .map(v => escapeHtml(v.profiles?.full_name || v.profiles?.name || 'Atleta'))
+        .join(', ') || 'Nenhum voto ainda.';
+      listaVotantesHtml = `
+        <div style="margin-top: 10px; font-size: 0.85rem; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 6px;">
+          <strong>🛡️ Alunos confirmados (${totalVotos}):</strong> <span style="color: #ccc;">${nomesVotantes}</span>
+        </div>
+      `;
+    }
+
+    const botaoVoto = jaVotou ? `
+      <button type="button" onclick="votarEnquete('${safePollId}', 'remover')" style="background: #e74c3c; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">❌ Cancelar minha presença</button>
+    ` : `
+      <button type="button" onclick="votarEnquete('${safePollId}', 'votar')" style="background: #2ecc71; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">✅ Confirmar Presença</button>
+    `;
+
+    const botoesAdminPoll = isAdmin ? `
+      <div style="margin-top: 10px; display: flex; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
+        <button type="button" onclick="abrirModalEditarEnquete('${safePollId}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
+        <button type="button" onclick="deletarEnquete('${safePollId}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
+      </div>
+    ` : '';
+
+    return `
+      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; margin-bottom: 12px;">
+        <h3 style="margin: 0 0 5px 0; color: #fff;">${escapeHtml(poll.title || '')}</h3>
+        <p style="margin: 0 0 10px 0; color: #d4af37; font-size: 0.9rem;">📅 ${escapeHtml(dataFormatada)}</p>
+        <p style="margin: 0 0 12px 0; font-size: 0.9rem; color: #aaa;">Total de confirmações: <strong>${totalVotos}</strong></p>
+
+        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+          ${botaoVoto}
+        </div>
+
+        ${listaVotantesHtml}
+        ${botoesAdminPoll}
+      </div>
+    `;
+  }).join('');
+}
+
+async function carregarAniversariantesDoMes() {
+  const container = document.getElementById('birthdaysContainer');
+  if (!container) return;
+
+  const mesAtual = new Date().getMonth() + 1;
+  let data = [];
+  let falhouSemCache = false;
+
+  try {
+    const retornada = await consultarComCacheRecente({
+      chave: `ftbjj_cache_aniversariantes_mes_${mesAtual}`,
+      fetcher: async () => {
+        const { data: rows, error } = await client
+          .from('profiles')
+          .select('full_name, birth_date, belt, is_active')
+          .eq('is_active', true);
+
+        if (error) {
+          throw new Error(error.message || 'Erro ao carregar aniversariantes');
+        }
+        return Array.isArray(rows) ? rows : [];
+      },
+      avisoOffline: 'Exibindo aniversariantes salvos recentemente (sem conexão estável).'
+    });
+    data = Array.isArray(retornada) ? retornada : [];
+  } catch (err) {
+    console.error('Erro em carregarAniversariantesDoMes:', err);
+    falhouSemCache = true;
+    data = [];
+  }
+
+  if (falhouSemCache && data.length === 0) {
+    container.innerHTML = '<span class="muted small">Não foi possível carregar os aniversariantes no momento.</span>';
+    return;
+  }
+
+  const aniversariantes = data.filter(p => {
+    if (!p || p.is_active === false || !p.birth_date) return false;
+    const partes = String(p.birth_date).split('-');
+    const mesNascimento = parseInt(partes[1], 10);
+    return mesNascimento === mesAtual;
+  });
+
+  if (aniversariantes.length === 0) {
+    container.innerHTML = '<span class="muted small">Nenhum aniversariante este mês.</span>';
+    return;
+  }
+
+  aniversariantes.sort((a, b) => {
+    const diaA = parseInt(String(a.birth_date).split('-')[2], 10) || 0;
+    const diaB = parseInt(String(b.birth_date).split('-')[2], 10) || 0;
+    return diaA - diaB;
+  });
+
+  container.innerHTML = aniversariantes.map(p => {
+    const dia = String(p.birth_date).split('-')[2]?.slice(0, 2) || '';
+    const nome = escapeHtml(p.full_name || 'Aluno');
+    const faixa = escapeHtml(normalizarFaixa(p.belt));
+
+    return `
+      <div style="background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); font-size: 0.9rem; margin-bottom: 6px;">
+        <strong style="color: #d4af37;">Dia ${escapeHtml(dia)}</strong> • ${nome} <span class="muted small">(${faixa})</span>
+      </div>
     `;
   }).join('');
 }
@@ -2705,78 +3639,84 @@ const announcementFormEl = document.getElementById('announcementForm');
 if (announcementFormEl) {
   announcementFormEl.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const { data: { session } } = await client.auth.getSession();
-    if (!session) return;
-
     const btnSubmit = e.target.querySelector('button[type="submit"]');
-    const textoOriginalBtn = btnSubmit ? btnSubmit.textContent : 'Publicar comunicado';
-    if (btnSubmit) {
-      btnSubmit.disabled = true;
-      btnSubmit.textContent = 'Publicando...';
-    }
+    if (btnSubmit?.disabled) return;
 
-    const restaurarBotao = () => {
-      if (btnSubmit) {
-        btnSubmit.disabled = false;
-        btnSubmit.textContent = textoOriginalBtn;
-      }
-    };
+    const validacao = await validarAcaoCritica({
+      requerSessao: true,
+      requerAdmin: true, // troque para false se qualquer aluno puder publicar
+      rotuloAcao: 'publicar comunicado'
+    });
+    if (!validacao.ok) return;
 
-    const title = document.getElementById('announcementTitle').value;
-    const body = document.getElementById('announcementBody').value;
+    const session = validacao.session;
+    const title = (document.getElementById('announcementTitle')?.value || '').trim();
+    const body = (document.getElementById('announcementBody')?.value || '').trim();
     const kind = document.getElementById('aType') ? document.getElementById('aType').value : 'Comunicado';
 
-    let imageUrl = null;
-    const imageInput = document.getElementById('announcementImageInput');
-    const imageFile = imageInput?.files?.[0] || null;
-
-    if (imageFile) {
-      const ext = (imageFile.name.split('.').pop() || 'jpg').toLowerCase();
-      const filePath = `${session.user.id}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
-
-      const { error: uploadError } = await client.storage
-        .from('announcements')
-        .upload(filePath, imageFile, {
-          upsert: false,
-          contentType: imageFile.type || 'image/jpeg'
-        });
-
-      if (uploadError) {
-        console.error('Erro upload imagem comunicado:', uploadError);
-        mostrarMensagem('announcementMessage', 'Erro ao enviar a imagem: ' + uploadError.message, 'error');
-        restaurarBotao();
-        return;
-      }
-
-      const { data: publicUrlData } = client.storage
-        .from('announcements')
-        .getPublicUrl(filePath);
-
-      imageUrl = publicUrlData?.publicUrl || null;
+    if (!title || !body) {
+      mostrarMensagem('announcementMessage', 'Preencha o título e o texto do comunicado.', 'error');
+      showToast('Preencha o título e o texto do comunicado.', 'error');
+      return;
     }
 
-    const { error } = await client.from('announcements').insert([{
-      title,
-      body,
-      kind,
-      image_url: imageUrl,
-      created_by: session.user.id
-    }]);
+    setButtonLoading(btnSubmit, true, 'Publicando...');
 
-    restaurarBotao();
+    try {
+      let imageUrl = null;
+      const imageInput = document.getElementById('announcementImageInput');
+      const imageFile = imageInput?.files?.[0] || null;
 
-    if (error) {
-      mostrarMensagem('announcementMessage', error.message, 'error');
-    } else {
-      mostrarMensagem('announcementMessage', 'Comunicado publicado com sucesso!', 'success');
-      enviarNotificacaoOneSignal({
-        title: `${kind || 'Comunicado'}: ${title}`,
-        message: String(body || '').slice(0, 140),
-        data: { type: 'announcement', kind }
-      });
-      announcementFormEl.reset();
-      if (imageInput) imageInput.value = '';
-      carregarComunicados();
+      if (imageFile) {
+        const ext = (imageFile.name.split('.').pop() || 'jpg').toLowerCase();
+        const filePath = `${session.user.id}/${Date.now()}_${Math.random().toString(36).slice(2)}.${ext}`;
+
+        const { error: uploadError } = await client.storage
+          .from('announcements')
+          .upload(filePath, imageFile, {
+            upsert: false,
+            contentType: imageFile.type || 'image/jpeg'
+          });
+
+        if (uploadError) {
+          console.error('Erro upload imagem comunicado:', uploadError);
+          mostrarMensagem('announcementMessage', 'Erro ao enviar a imagem: ' + uploadError.message, 'error');
+          showToast('Erro ao enviar a imagem do comunicado.', 'error');
+          return;
+        }
+
+        const { data: publicUrlData } = client.storage
+          .from('announcements')
+          .getPublicUrl(filePath);
+
+        imageUrl = publicUrlData?.publicUrl || null;
+      }
+
+      const { error } = await client.from('announcements').insert([{
+        title,
+        body,
+        kind,
+        image_url: imageUrl,
+        created_by: session.user.id
+      }]);
+
+      if (error) {
+        mostrarMensagem('announcementMessage', error.message, 'error');
+        showToast('Erro ao publicar comunicado.', 'error');
+      } else {
+        mostrarMensagem('announcementMessage', 'Comunicado publicado com sucesso!', 'success');
+        showToast('Comunicado publicado com sucesso!', 'success');
+        enviarNotificacaoOneSignal({
+          title: `${kind || 'Comunicado'}: ${title}`,
+          message: String(body || '').slice(0, 140),
+          data: { type: 'announcement', kind }
+        });
+        announcementFormEl.reset();
+        if (imageInput) imageInput.value = '';
+        carregarComunicados();
+      }
+    } finally {
+      setButtonLoading(btnSubmit, false);
     }
   });
 }
@@ -2787,35 +3727,92 @@ async function carregarEnquetes() {
   const container = document.getElementById('pollsContainer');
   if (!container) return;
 
-  const { data: polls, error } = await client.from('polls').select('*').order('created_at', { ascending: false });
-  const { data: votes } = await client.from('poll_votes').select('*, profiles:user_id(full_name)');
+  const resultado = await consultarComCacheRecente({
+    chaveCache: 'ftbjj_cache_enquetes_votos',
+    fetcher: async () => {
+      const { data: polls, error: pollsError } = await client
+        .from('polls')
+        .select('*')
+        .order('created_at', { ascending: false });
 
-  if (error || !polls || polls.length === 0) {
+      if (pollsError) {
+        throw new Error(pollsError.message || 'Erro ao carregar enquetes');
+      }
+
+      const { data: votes, error: votesError } = await client
+        .from('poll_votes')
+        .select('*, profiles:user_id(full_name)');
+
+      if (votesError) {
+        throw new Error(votesError.message || 'Erro ao carregar votos das enquetes');
+      }
+
+      return {
+        polls: Array.isArray(polls) ? polls : [],
+        votes: Array.isArray(votes) ? votes : []
+      };
+    },
+    aoUsarCache: () => {
+      if (typeof showToast === 'function') {
+        showToast('Sem conexão com o servidor. Exibindo enquetes salvas recentemente.', 'info', 3500);
+      }
+    }
+  });
+
+  const payload = resultado?.data || {};
+  const polls = Array.isArray(payload.polls) ? payload.polls : [];
+  const votes = Array.isArray(payload.votes) ? payload.votes : [];
+
+  if (!resultado?.ok && polls.length === 0) {
+    container.innerHTML = '<div class="empty">Não foi possível carregar as enquetes no momento.</div>';
+    return;
+  }
+
+  if (polls.length === 0) {
+    listaEnquetesAtual = [];
     container.innerHTML = '<div class="empty">Nenhuma enquete ativa no momento.</div>';
     return;
   }
 
   listaEnquetesAtual = polls;
 
-  const { data: { user } } = await client.auth.getUser();
-  let isAdmin = false;
-  let currentUserId = user ? user.id : null;
+  let isAdmin = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.role === 'admin';
+  let currentUserId = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.id ? perfilAtualCache.id : null;
 
-  if (user) {
-    const { data: profile } = await client.from('profiles').select('role').eq('id', user.id).single();
-    isAdmin = profile && profile.role === 'admin';
+  try {
+    if (!currentUserId && navigator.onLine !== false) {
+      const { data: authData } = await client.auth.getUser();
+      currentUserId = authData?.user?.id || null;
+    }
+    if (!isAdmin && currentUserId && navigator.onLine !== false) {
+      const { data: profile } = await client
+        .from('profiles')
+        .select('role')
+        .eq('id', currentUserId)
+        .single();
+      isAdmin = Boolean(profile && profile.role === 'admin');
+    }
+  } catch (_) {
+    // Mantém valores em cache/sessão local se houver falha de rede
   }
 
   container.innerHTML = polls.map(poll => {
-    const pollVotes = votes ? votes.filter(v => String(v.poll_id) === String(poll.id)) : [];
+    const safePollId = escapeHtml(String(poll.id ?? ''));
+    const pollVotes = votes.filter(v => String(v.poll_id) === String(poll.id));
     const totalVotos = pollVotes.length;
-    const jaVotou = pollVotes.some(v => String(v.user_id) === String(currentUserId));
+    const jaVotou = currentUserId
+      ? pollVotes.some(v => String(v.user_id) === String(currentUserId))
+      : false;
 
-    const dataFormatada = poll.event_date ? new Date(poll.event_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Data a definir';
+    const dataFormatada = poll.event_date
+      ? new Date(poll.event_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+      : 'Data a definir';
 
     let listaVotantesHtml = '';
     if (isAdmin) {
-      const nomesVotantes = pollVotes.map(v => escapeHtml(v.profiles?.full_name || v.profiles?.name || 'Atleta')).join(', ') || 'Nenhum voto ainda.';
+      const nomesVotantes = pollVotes
+        .map(v => escapeHtml(v.profiles?.full_name || v.profiles?.name || 'Atleta'))
+        .join(', ') || 'Nenhum voto ainda.';
       listaVotantesHtml = `
         <div style="margin-top: 10px; font-size: 0.85rem; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 6px;">
           <strong>🛡️ Alunos confirmados (${totalVotos}):</strong> <span style="color: #ccc;">${nomesVotantes}</span>
@@ -2824,21 +3821,21 @@ async function carregarEnquetes() {
     }
 
     const botaoVoto = jaVotou ? `
-      <button type="button" onclick="votarEnquete('${poll.id}', 'remover')" style="background: #e74c3c; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">❌ Cancelar minha presença</button>
+      <button type="button" onclick="votarEnquete('${safePollId}', 'remover')" style="background: #e74c3c; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">❌ Cancelar minha presença</button>
     ` : `
-      <button type="button" onclick="votarEnquete('${poll.id}', 'votar')" style="background: #2ecc71; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">✅ Confirmar Presença</button>
+      <button type="button" onclick="votarEnquete('${safePollId}', 'votar')" style="background: #2ecc71; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">✅ Confirmar Presença</button>
     `;
 
     const botoesAdminPoll = isAdmin ? `
       <div style="margin-top: 10px; display: flex; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
-        <button type="button" onclick="abrirModalEditarEnquete('${poll.id}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
-        <button type="button" onclick="deletarEnquete('${poll.id}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
+        <button type="button" onclick="abrirModalEditarEnquete('${safePollId}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
+        <button type="button" onclick="deletarEnquete('${safePollId}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
       </div>
     ` : '';
 
     return `
       <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; margin-bottom: 12px;">
-        <h3 style="margin: 0 0 5px 0; color: #fff;">${escapeHtml(poll.title)}</h3>
+        <h3 style="margin: 0 0 5px 0; color: #fff;">${escapeHtml(poll.title || '')}</h3>
         <p style="margin: 0 0 10px 0; color: #d4af37; font-size: 0.9rem;">📅 ${escapeHtml(dataFormatada)}</p>
         <p style="margin: 0 0 12px 0; font-size: 0.9rem; color: #aaa;">Total de confirmações: <strong>${totalVotos}</strong></p>
 
@@ -2915,26 +3912,51 @@ if (pollFormEl) {
 }
 
 window.deletarEnquete = async function(id) {
+  if (!id) return;
+
+  const validacao = await validarAcaoCritica({
+    requerSessao: true,
+    requerAdmin: true,
+    rotuloAcao: 'excluir esta enquete'
+  });
+  if (!validacao.ok) return;
+
   if (!confirm('Deseja realmente apagar esta enquete?')) return;
 
   const { error: errVotes } = await client.from('poll_votes').delete().eq('poll_id', id);
   if (errVotes) {
-    alert('Erro ao remover votos da enquete: ' + errVotes.message);
+    if (typeof showToast === 'function') {
+      showToast('Erro ao remover votos da enquete: ' + errVotes.message, 'error');
+    } else {
+      alert('Erro ao remover votos da enquete: ' + errVotes.message);
+    }
     return;
   }
 
   const { data, error } = await client.from('polls').delete().eq('id', id).select();
 
   if (error) {
-    alert('Erro ao apagar enquete: ' + error.message);
+    if (typeof showToast === 'function') {
+      showToast('Erro ao apagar enquete: ' + error.message, 'error');
+    } else {
+      alert('Erro ao apagar enquete: ' + error.message);
+    }
     return;
   }
 
   if (!data || data.length === 0) {
-    alert('Permissão negada no Supabase! É necessário liberar a política de DELETE na tabela polls.');
+    const msgRls = 'Permissão negada no Supabase! É necessário liberar a política de DELETE na tabela polls.';
+    if (typeof showToast === 'function') {
+      showToast(msgRls, 'error', 5000);
+    } else {
+      alert(msgRls);
+    }
     return;
   }
 
+  if (typeof showToast === 'function') {
+    showToast('Enquete excluída com sucesso!', 'success');
+  }
   carregarEnquetes();
 };
 
@@ -3004,19 +4026,37 @@ async function carregarAniversariantesDoMes() {
 
   const mesAtual = new Date().getMonth() + 1;
 
-  const { data, error } = await client
-    .from('profiles')
-    .select('full_name, birth_date, belt, is_active')
-    .eq('is_active', true);
+  const resultado = await consultarComCacheRecente({
+    chaveCache: `ftbjj_cache_aniversariantes_mes_${mesAtual}`,
+    fetcher: async () => {
+      const { data, error } = await client
+        .from('profiles')
+        .select('full_name, birth_date, belt, is_active')
+        .eq('is_active', true);
 
-  if (error || !data || data.length === 0) {
-    container.innerHTML = '<span class="muted small">Nenhum aniversariante este mês.</span>';
+      if (error) {
+        throw new Error(error.message || 'Erro ao carregar aniversariantes');
+      }
+      return Array.isArray(data) ? data : [];
+    },
+    aoUsarCache: () => {
+      if (typeof showToast === 'function') {
+        showToast('Sem conexão com o servidor. Exibindo aniversariantes salvos recentemente.', 'info', 3500);
+      }
+    }
+  });
+
+  const data = Array.isArray(resultado?.data) ? resultado.data : [];
+
+  if (!resultado?.ok && data.length === 0) {
+    container.innerHTML = '<span class="muted small">Não foi possível carregar os aniversariantes no momento.</span>';
     return;
   }
 
   const aniversariantes = data.filter(p => {
-    if (!p.birth_date) return false;
-    const mesNascimento = parseInt(String(p.birth_date).split('-')[1], 10);
+    if (!p || p.is_active === false || !p.birth_date) return false;
+    const partes = String(p.birth_date).split('-');
+    const mesNascimento = parseInt(partes[1], 10);
     return mesNascimento === mesAtual;
   });
 
@@ -3026,8 +4066,8 @@ async function carregarAniversariantesDoMes() {
   }
 
   aniversariantes.sort((a, b) => {
-    const diaA = parseInt(String(a.birth_date).split('-')[2], 10);
-    const diaB = parseInt(String(b.birth_date).split('-')[2], 10);
+    const diaA = parseInt(String(a.birth_date).split('-')[2], 10) || 0;
+    const diaB = parseInt(String(b.birth_date).split('-')[2], 10) || 0;
     return diaA - diaB;
   });
 
@@ -3048,18 +4088,50 @@ async function carregarAlunos() {
   const tbody = document.getElementById('studentsTable');
   if (!tbody) return;
 
-  const { data: { session } } = await client.auth.getSession();
-  const { data, error } = await client.from('profiles').select('*');
+  let session = null;
+  try {
+    const { data: sessionData } = await client.auth.getSession();
+    session = sessionData?.session || null;
+  } catch (_) {
+    session = null;
+  }
 
-  if (error || !data) {
+  const userIdAtual = session?.user?.id || (typeof perfilAtualCache !== 'undefined' ? perfilAtualCache?.id : null) || null;
+
+  let data = [];
+  let falhouSemCache = false;
+
+  try {
+    const listaRetornada = await consultarComCacheRecente({
+      chave: 'ftbjj_cache_alunos_lista',
+      userId: userIdAtual,
+      fetcher: async () => {
+        const { data: rows, error } = await client.from('profiles').select('*');
+        if (error) {
+          throw new Error(error.message || 'Erro ao carregar alunos');
+        }
+        return Array.isArray(rows) ? rows : [];
+      },
+      avisoOffline: 'Exibindo lista de alunos salva recentemente (sem conexão estável).'
+    });
+    data = Array.isArray(listaRetornada) ? listaRetornada : [];
+  } catch (err) {
+    console.error('Erro em carregarAlunos:', err);
+    falhouSemCache = true;
+    data = [];
+  }
+
+  if (falhouSemCache && data.length === 0) {
     tbody.innerHTML = '<tr><td colspan="6">Erro ao carregar alunos.</td></tr>';
     return;
   }
 
-  let isAdmin = false;
-  if (session?.user?.id) {
-    const perfilAtual = data.find(p => p.id === session.user.id);
-    isAdmin = perfilAtual?.role === 'admin';
+  let isAdmin = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.role === 'admin';
+  if (userIdAtual) {
+    const perfilAtual = data.find(p => String(p.id) === String(userIdAtual));
+    if (perfilAtual?.role === 'admin') {
+      isAdmin = true;
+    }
   }
 
   const tableEl = tbody.closest('table');
@@ -3092,6 +4164,7 @@ async function carregarAlunos() {
   const filterAgeCatEl = document.getElementById('filterStudentAgeCategory');
   const clearFiltersBtn = document.getElementById('clearStudentFiltersBtn');
   const searchInput = document.getElementById('studentSearch');
+  const exportCsvBtn = document.getElementById('exportStudentsCsvBtn');
 
   if (filterCityEl) {
     const cidadeSelecionada = filterCityEl.value;
@@ -3129,6 +4202,14 @@ async function carregarAlunos() {
     }
   }
 
+  function normalizarTextoBusca(valor) {
+    return String(valor || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
   function normalizarSexoFiltro(sexo) {
     const val = String(sexo || '').trim();
     if (val === 'M' || val.toLowerCase() === 'masculino') return 'Masculino';
@@ -3136,25 +4217,8 @@ async function carregarAlunos() {
     return val;
   }
 
-  const studentCountEl = document.getElementById('studentCount');
-  if (studentCountEl) {
-    studentCountEl.textContent = `${data.length} alunos`;
-  }
-
-  function renderTable(lista) {
-    const colspanCount = 6;
-    const copiaLista = [...lista];
-
-    if (studentCountEl) {
-      studentCountEl.textContent = `${copiaLista.length} ${copiaLista.length === 1 ? 'aluno' : 'alunos'}`;
-    }
-
-    if (copiaLista.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="${colspanCount}">Nenhum aluno encontrado.</td></tr>`;
-      return;
-    }
-
-    copiaLista.sort((a, b) => {
+  function ordenarAlunos(lista) {
+    return [...lista].sort((a, b) => {
       const faixaNormA = normalizarFaixa(a.belt);
       const faixaNormB = normalizarFaixa(b.belt);
 
@@ -3176,6 +4240,28 @@ async function carregarAlunos() {
 
       return (a.full_name || '').localeCompare(b.full_name || '', 'pt-BR');
     });
+  }
+
+  const studentCountEl = document.getElementById('studentCount');
+  let listaFiltradaAtual = ordenarAlunos(data);
+
+  function renderTable(lista) {
+    const colspanCount = 6;
+    const copiaLista = ordenarAlunos(lista);
+    listaFiltradaAtual = copiaLista;
+
+    if (studentCountEl) {
+      const ativosCount = copiaLista.filter(s => s.is_active !== false).length;
+      const resumoAdmin = isAdmin && copiaLista.length > 0
+        ? ` (${ativosCount} ativos)`
+        : '';
+      studentCountEl.textContent = `${copiaLista.length} ${copiaLista.length === 1 ? 'aluno' : 'alunos'}${resumoAdmin}`;
+    }
+
+    if (copiaLista.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="${colspanCount}">Nenhum aluno encontrado.</td></tr>`;
+      return;
+    }
 
     tbody.innerHTML = copiaLista.map(s => {
       const faixa = normalizarFaixa(s.belt);
@@ -3210,13 +4296,14 @@ async function carregarAlunos() {
 
       const ehMenor = idadeNum !== null && idadeNum !== '' && idadeNum < 18;
       const foneResp = s.guardian_phone || s.phone || '';
-      const nomeAlunoSafe = (s.full_name || '').replace(/'/g, "\'");
-      const nomeRespSafe = (s.guardian_name || 'Responsável').replace(/'/g, "\'");
-      const foneRespSafe = String(foneResp).replace(/'/g, "\'");
+      const argNomeAluno = escapeHtml(JSON.stringify(s.full_name || ''));
+      const argNomeResp = escapeHtml(JSON.stringify(s.guardian_name || 'Responsável'));
+      const argFoneResp = escapeHtml(JSON.stringify(String(foneResp)));
+      const argStudentId = escapeHtml(JSON.stringify(String(s.id || '')));
 
       const botaoWhatsAppMenor = ehMenor ? `
         <button type="button"
-          onclick="event.stopPropagation(); window.enviarTermosWhatsApp('${nomeAlunoSafe}', '${nomeRespSafe}', '${foneRespSafe}')"
+          onclick='event.stopPropagation(); window.enviarTermosWhatsApp(${argNomeAluno}, ${argNomeResp}, ${argFoneResp})'
           style="margin-top: 4px; padding: 2px 8px; font-size: 0.72rem; background: #25D366; color: #fff; border: 1px solid rgba(0,0,0,0.2); border-radius: 4px; cursor: pointer; font-weight: bold; display: inline-flex; align-items: center; gap: 4px;"
           title="Enviar Termo e Anamnese no WhatsApp do responsável">
           📲 Enviar Termos
@@ -3224,7 +4311,7 @@ async function carregarAlunos() {
       ` : '';
 
       return `
-        <tr onclick="abrirModalEdicao('${s.id}')" style="cursor: pointer; background-color: ${bgColor}; ${estiloTexto}" title="Clique para editar dados do aluno">
+        <tr onclick='abrirModalEdicao(${argStudentId})' style="cursor: pointer; background-color: ${bgColor}; ${estiloTexto}" title="Clique para editar dados do aluno">
           <td style="${estiloTexto}">
             <span style="display: inline-block; width: 10px; height: 10px; background-color: ${ledColor}; border-radius: 50%; box-shadow: ${ledShadow}; margin-right: 8px;" title="${ledTitle}"></span>
             <strong style="${estiloTexto}">${escapeHtml(s.full_name || 'Sem nome')}</strong>
@@ -3247,14 +4334,20 @@ async function carregarAlunos() {
   }
 
   function aplicarFiltrosAlunos() {
-    const termo = (searchInput?.value || '').trim().toLowerCase();
+    const termo = normalizarTextoBusca(searchInput?.value || '');
     const cidadeFiltro = filterCityEl?.value || '';
     const sexoFiltro = filterSexEl?.value || '';
     const pesoCatFiltro = filterWeightCatEl?.value || '';
     const idadeCatFiltro = filterAgeCatEl?.value || '';
 
     const filtrados = data.filter(s => {
-      const nomeOk = !termo || (s.full_name && s.full_name.toLowerCase().includes(termo));
+      const alvoBusca = normalizarTextoBusca([
+        s.full_name,
+        s.city,
+        s.weight_category
+      ].filter(Boolean).join(' '));
+
+      const nomeOk = !termo || alvoBusca.includes(termo);
       const cidadeOk = !cidadeFiltro || String(s.city || '').trim() === cidadeFiltro;
       const sexoOk = !sexoFiltro || normalizarSexoFiltro(s.sex) === sexoFiltro;
       const pesoCatOk = !pesoCatFiltro || String(s.weight_category || '').trim() === pesoCatFiltro;
@@ -3281,6 +4374,39 @@ async function carregarAlunos() {
       if (filterWeightCatEl) filterWeightCatEl.value = '';
       if (filterAgeCatEl) filterAgeCatEl.value = '';
       aplicarFiltrosAlunos();
+    };
+  }
+
+  if (exportCsvBtn) {
+    exportCsvBtn.onclick = () => {
+      if (!listaFiltradaAtual.length) return;
+      const escapar = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const linhas = listaFiltradaAtual.map(s => {
+        const idadeNum = s.birth_date ? calcularIdade(s.birth_date) : '';
+        return [
+          s.full_name || '',
+          s.city || '',
+          s.sex || '',
+          s.belt || '',
+          s.degree ?? 0,
+          idadeNum,
+          s.weight || '',
+          s.weight_category || '',
+          s.due_day || 10,
+          s.is_active !== false ? 'Ativo' : 'Inativo'
+        ].map(escapar).join(';');
+      });
+      const cabecalho = ['Nome', 'Cidade', 'Sexo', 'Faixa', 'Grau', 'Idade', 'Peso (kg)', 'Categoria Peso', 'Dia Vencimento', 'Status']
+        .map(escapar).join(';');
+      const blob = new Blob(['\uFEFF' + [cabecalho, ...linhas].join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `alunos-team-fagner-tateisi-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
     };
   }
 
@@ -3489,6 +4615,7 @@ async function carregarFinanceiro() {
   const tbody = document.getElementById('financeStudentsTable');
   const monthInput = document.getElementById('financeMonthInput');
   const expenseDateInput = document.getElementById('expenseDate');
+  const exportFinanceCsvBtn = document.getElementById('exportFinanceCsvBtn');
   if (!tbody) return;
 
   if (monthInput && !monthInput.value) {
@@ -3502,32 +4629,82 @@ async function carregarFinanceiro() {
 
   tbody.innerHTML = '<tr><td colspan="6" class="muted small" style="padding: 12px;">Carregando financeiro...</td></tr>';
 
-  const { data: alunosAtivos, error: errAlunos } = await client
-    .from('profiles')
-    .select('*')
-    .neq('is_active', false)
-    .order('full_name', { ascending: true });
+  let session = null;
+  try {
+    const { data: sessionData } = await client.auth.getSession();
+    session = sessionData?.session || null;
+  } catch (_) {
+    session = null;
+  }
+  const userIdAtual = session?.user?.id || (typeof perfilAtualCache !== 'undefined' ? perfilAtualCache?.id : null) || null;
 
-  if (errAlunos || !alunosAtivos) {
+  let alunosAtivos = [];
+  try {
+    const listaAlunos = await consultarComCacheRecente({
+      chave: 'ftbjj_cache_alunos_ativos_financeiro',
+      userId: userIdAtual,
+      fetcher: async () => {
+        const { data: rows, error } = await client
+          .from('profiles')
+          .select('*')
+          .neq('is_active', false)
+          .order('full_name', { ascending: true });
+        if (error) throw new Error(error.message || 'Erro ao carregar alunos ativos');
+        return Array.isArray(rows) ? rows : [];
+      },
+      avisoOffline: 'Exibindo alunos ativos do financeiro em cache.'
+    });
+    alunosAtivos = Array.isArray(listaAlunos) ? listaAlunos : [];
+  } catch (err) {
+    console.error('Erro ao carregar alunos ativos no financeiro:', err);
     tbody.innerHTML = '<tr><td colspan="6" style="padding: 12px; color: #ff6b6b;">Erro ao carregar alunos ativos.</td></tr>';
     return;
   }
 
-  popularFiltroCidadeFinanceiro(alunosAtivos);
-  popularSelectAlunosExtra(alunosAtivos);
+  if (typeof popularFiltroCidadeFinanceiro === 'function') {
+    popularFiltroCidadeFinanceiro(alunosAtivos);
+  }
+  if (typeof popularSelectAlunosExtra === 'function') {
+    popularSelectAlunosExtra(alunosAtivos);
+  }
 
-  const [resPagamentos, resExtras, resDespesas] = await Promise.all([
-    client.from('monthly_payments').select('*').eq('reference_month', mesRef),
-    client.from('extra_revenues').select('*').eq('reference_month', mesRef).order('created_at', { ascending: false }),
-    client.from('expenses').select('*').eq('reference_month', mesRef).order('expense_date', { ascending: false })
-  ]);
+  let pagamentosData = [];
+  let extrasData = [];
+  let despesasData = [];
 
-  if (resPagamentos.error) console.warn('Aviso ao carregar monthly_payments:', resPagamentos.error.message);
-  if (resExtras.error) console.warn('Aviso ao carregar extra_revenues:', resExtras.error.message);
-  if (resDespesas.error) console.warn('Aviso ao carregar expenses:', resDespesas.error.message);
+  try {
+    const pacoteFinanceiro = await consultarComCacheRecente({
+      chave: `ftbjj_cache_financeiro_${mesRef}`,
+      userId: userIdAtual,
+      fetcher: async () => {
+        const [resPagamentos, resExtras, resDespesas] = await Promise.all([
+          client.from('monthly_payments').select('*').eq('reference_month', mesRef),
+          client.from('extra_revenues').select('*').eq('reference_month', mesRef).order('created_at', { ascending: false }),
+          client.from('expenses').select('*').eq('reference_month', mesRef).order('expense_date', { ascending: false })
+        ]);
+
+        if (resPagamentos.error) console.warn('Aviso ao carregar monthly_payments:', resPagamentos.error.message);
+        if (resExtras.error) console.warn('Aviso ao carregar extra_revenues:', resExtras.error.message);
+        if (resDespesas.error) console.warn('Aviso ao carregar expenses:', resDespesas.error.message);
+
+        return {
+          pagamentos: Array.isArray(resPagamentos.data) ? resPagamentos.data : [],
+          extras: Array.isArray(resExtras.data) ? resExtras.data : [],
+          despesas: Array.isArray(resDespesas.data) ? resDespesas.data : []
+        };
+      },
+      avisoOffline: `Exibindo dados financeiros de ${mesRef} salvos recentemente.`
+    });
+
+    pagamentosData = Array.isArray(pacoteFinanceiro?.pagamentos) ? pacoteFinanceiro.pagamentos : [];
+    extrasData = Array.isArray(pacoteFinanceiro?.extras) ? pacoteFinanceiro.extras : [];
+    despesasData = Array.isArray(pacoteFinanceiro?.despesas) ? pacoteFinanceiro.despesas : [];
+  } catch (err) {
+    console.warn('Falha ao consultar dados financeiros do mês:', err?.message || err);
+  }
 
   const mapaPagamentos = new Map();
-  (resPagamentos.data || []).forEach(p => {
+  pagamentosData.forEach(p => {
     mapaPagamentos.set(String(p.student_id), p);
   });
 
@@ -3536,57 +4713,130 @@ async function carregarFinanceiro() {
 
   dadosFinanceiroCache = alunosAtivos.map(aluno => {
     const registro = mapaPagamentos.get(String(aluno.id)) || null;
-    const info = calcularInfoFinanceiraAluno(aluno, registro);
+    const info = typeof calcularInfoFinanceiraAluno === 'function'
+      ? calcularInfoFinanceiraAluno(aluno, registro)
+      : {};
     return { aluno, registro, info };
   });
 
-  receitasExtrasCache = (resExtras.data || []).map(item => ({
+  receitasExtrasCache = extrasData.map(item => ({
     ...item,
     studentName: item.student_id ? (mapaAlunos.get(String(item.student_id))?.full_name || 'Aluno') : 'Avulso',
     studentCity: item.student_id ? (mapaAlunos.get(String(item.student_id))?.city || '') : ''
   }));
 
-  despesasCache = resDespesas.data || [];
+  despesasCache = despesasData;
 
-  atualizarResumoFinanceiro();
-  renderizarTabelaFinanceiro();
-  renderizarTabelaReceitasExtras();
-  renderizarTabelaDespesas();
+  if (typeof atualizarResumoFinanceiro === 'function') atualizarResumoFinanceiro();
+  if (typeof renderizarTabelaFinanceiro === 'function') renderizarTabelaFinanceiro();
+  if (typeof renderizarTabelaReceitasExtras === 'function') renderizarTabelaReceitasExtras();
+  if (typeof renderizarTabelaDespesas === 'function') renderizarTabelaDespesas();
+
+  if (exportFinanceCsvBtn) {
+    exportFinanceCsvBtn.onclick = () => {
+      const escapar = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const linhas = [];
+
+      linhas.push(['Tipo', 'Referencia/Data', 'Descricao/Aluno', 'Cidade', 'Status/Categoria', 'Valor'].map(escapar).join(';'));
+
+      (Array.isArray(dadosFinanceiroCache) ? dadosFinanceiroCache : []).forEach(({ aluno, info }) => {
+        linhas.push([
+          'Mensalidade',
+          mesRef,
+          aluno?.full_name || '',
+          aluno?.city || '',
+          info?.statusLabel || info?.status || '',
+          info?.valor ?? ''
+        ].map(escapar).join(';'));
+      });
+
+      (Array.isArray(receitasExtrasCache) ? receitasExtrasCache : []).forEach(item => {
+        linhas.push([
+          'Receita Extra',
+          item?.reference_month || mesRef,
+          `${item?.description || ''} (${item?.studentName || 'Avulso'})`.trim(),
+          item?.studentCity || '',
+          item?.payment_method || '',
+          item?.amount ?? ''
+        ].map(escapar).join(';'));
+      });
+
+      (Array.isArray(despesasCache) ? despesasCache : []).forEach(item => {
+        linhas.push([
+          'Despesa',
+          item?.expense_date || mesRef,
+          item?.description || '',
+          '',
+          item?.category || '',
+          item?.amount ?? ''
+        ].map(escapar).join(';'));
+      });
+
+      const blob = new Blob(['\uFEFF' + linhas.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `financeiro-team-fagner-tateisi-${mesRef}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    };
+  }
 }
 
 function atualizarResumoFinanceiro() {
-  const cidadeFiltro = document.getElementById('financeCityFilter')?.value || '';
+  const cidadeFiltro = String(document.getElementById('financeCityFilter')?.value || '').trim();
+
+  const alunosBase = Array.isArray(dadosFinanceiroCache) ? dadosFinanceiroCache : [];
+  const extrasBase = Array.isArray(receitasExtrasCache) ? receitasExtrasCache : [];
+  const despesasBase = Array.isArray(despesasCache) ? despesasCache : [];
+
+  const normalizarCidade = (v) => String(v || '').trim().toLowerCase();
 
   const listaAlunos = cidadeFiltro
-    ? dadosFinanceiroCache.filter(i => String(i.aluno.city || '').trim() === cidadeFiltro)
-    : dadosFinanceiroCache;
+    ? alunosBase.filter(i => normalizarCidade(i?.aluno?.city) === normalizarCidade(cidadeFiltro))
+    : alunosBase;
 
   const listaExtras = cidadeFiltro
-    ? receitasExtrasCache.filter(r => !r.student_id || String(r.studentCity || '').trim() === cidadeFiltro)
-    : receitasExtrasCache;
+    ? extrasBase.filter(r => !r?.student_id || normalizarCidade(r?.studentCity) === normalizarCidade(cidadeFiltro))
+    : extrasBase;
 
   const total = listaAlunos.length;
-  const pagos = listaAlunos.filter(i => i.info.statusKey === 'paid').length;
-  const atrasados = listaAlunos.filter(i => i.info.statusKey === 'overdue').length;
-  const aVencer = listaAlunos.filter(i => i.info.statusKey === 'pending').length;
-  const isentos = listaAlunos.filter(i => i.info.statusKey === 'exempt').length;
+  const pagos = listaAlunos.filter(i => i?.info?.statusKey === 'paid').length;
+  const atrasados = listaAlunos.filter(i => i?.info?.statusKey === 'overdue').length;
+  const aVencer = listaAlunos.filter(i => i?.info?.statusKey === 'pending').length;
+  const isentos = listaAlunos.filter(i => i?.info?.statusKey === 'exempt').length;
 
-  const previstoMensalidades = listaAlunos.reduce((acc, i) => acc + (i.info.expectedAmount || 0), 0);
+  const somarNumero = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const formatarValor = typeof formatarMoedaBRL === 'function'
+    ? formatarMoedaBRL
+    : (v) => somarNumero(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  const previstoMensalidades = listaAlunos.reduce((acc, i) => acc + somarNumero(i?.info?.expectedAmount), 0);
   const recebidoMensalidades = listaAlunos
-    .filter(i => i.info.statusKey === 'paid')
-    .reduce((acc, i) => acc + (i.info.paidAmount || 0), 0);
+    .filter(i => i?.info?.statusKey === 'paid')
+    .reduce((acc, i) => acc + somarNumero(i?.info?.paidAmount), 0);
   const abertoMensalidades = listaAlunos
-    .filter(i => i.info.statusKey === 'overdue' || i.info.statusKey === 'pending')
-    .reduce((acc, i) => acc + (i.info.expectedAmount || 0), 0);
+    .filter(i => i?.info?.statusKey === 'overdue' || i?.info?.statusKey === 'pending')
+    .reduce((acc, i) => acc + somarNumero(i?.info?.expectedAmount), 0);
 
   const recebidoExtras = listaExtras
-    .filter(r => r.payment_status === 'paid')
-    .reduce((acc, r) => acc + (Number(r.amount) || 0), 0);
+    .filter(r => r?.payment_status === 'paid')
+    .reduce((acc, r) => acc + somarNumero(r?.amount), 0);
 
-  const totalDespesas = despesasCache
-    .reduce((acc, d) => acc + (Number(d.amount) || 0), 0);
+  const totalDespesas = despesasBase
+    .reduce((acc, d) => acc + somarNumero(d?.amount), 0);
 
-  const saldoLiquido = recebidoMensalidades + recebidoExtras - totalDespesas;
+  const totalEntradas = recebidoMensalidades + recebidoExtras;
+  const saldoLiquido = totalEntradas - totalDespesas;
+  const taxaRecebimento = previstoMensalidades > 0
+    ? Math.min(100, Math.round((recebidoMensalidades / previstoMensalidades) * 100))
+    : 0;
 
   const setText = (id, txt) => {
     const el = document.getElementById(id);
@@ -3594,20 +4844,22 @@ function atualizarResumoFinanceiro() {
   };
 
   setText('financeActiveCount', `${total} ativos`);
-  setText('financeSummaryExpected', formatarMoedaBRL(previstoMensalidades));
+  setText('financeSummaryExpected', formatarValor(previstoMensalidades));
   setText('financeSummaryTotal', `${total} ativos`);
-  setText('financeSummaryPaidAmount', formatarMoedaBRL(recebidoMensalidades));
+  setText('financeSummaryPaidAmount', formatarValor(recebidoMensalidades));
   setText('financeSummaryPaid', `${pagos} pagos`);
-  setText('financeSummaryOpenAmount', formatarMoedaBRL(abertoMensalidades));
+  setText('financeSummaryOpenAmount', formatarValor(abertoMensalidades));
   setText('financeSummaryOverdue', `${atrasados} atrasados`);
   setText('financeSummaryPending', String(aVencer));
-  setText('financeSummaryExtraAmount', formatarMoedaBRL(recebidoExtras));
+  setText('financeSummaryExtraAmount', formatarValor(recebidoExtras));
   setText('financeSummaryExemptCount', String(isentos));
-  setText('financeSummaryExpensesAmount', formatarMoedaBRL(totalDespesas));
+  setText('financeSummaryExpensesAmount', formatarValor(totalDespesas));
+  setText('financeSummaryIncomeTotal', formatarValor(totalEntradas));
+  setText('financeSummaryCollectionRate', `${taxaRecebimento}% recebido`);
 
   const netEl = document.getElementById('financeSummaryNetBalance');
   if (netEl) {
-    netEl.textContent = `Saldo: ${formatarMoedaBRL(saldoLiquido)}`;
+    netEl.textContent = `Saldo: ${formatarValor(saldoLiquido)}`;
     netEl.style.color = saldoLiquido >= 0 ? '#2ecc71' : '#ff6b6b';
   }
 }
@@ -3616,54 +4868,89 @@ function renderizarTabelaFinanceiro() {
   const tbody = document.getElementById('financeStudentsTable');
   if (!tbody) return;
 
-  const termo = (document.getElementById('financeSearchInput')?.value || '').trim().toLowerCase();
-  const cidadeFiltro = document.getElementById('financeCityFilter')?.value || '';
+  const normalizarTexto = (valor) =>
+    String(valor || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
 
-  const filtrados = dadosFinanceiroCache.filter(item => {
-    const bateCidade = !cidadeFiltro || String(item.aluno.city || '').trim() === cidadeFiltro;
-    const bateStatus = filtroFinanceiroAtual === 'all' || item.info.statusKey === filtroFinanceiroAtual;
-    const bateNome = !termo || (item.aluno.full_name || '').toLowerCase().includes(termo);
+  const termo = normalizarTexto(document.getElementById('financeSearchInput')?.value || '');
+  const cidadeFiltro = document.getElementById('financeCityFilter')?.value || '';
+  const statusAtual = typeof filtroFinanceiroAtual !== 'undefined' ? filtroFinanceiroAtual : 'all';
+  const listaBase = Array.isArray(dadosFinanceiroCache) ? dadosFinanceiroCache : [];
+
+  const filtrados = listaBase.filter(item => {
+    const aluno = item?.aluno || {};
+    const info = item?.info || {};
+
+    const bateCidade = !cidadeFiltro || String(aluno.city || '').trim() === cidadeFiltro;
+    const bateStatus = statusAtual === 'all' || info.statusKey === statusAtual;
+    const alvoBusca = normalizarTexto([
+      aluno.full_name,
+      aluno.city,
+      aluno.guardian_name
+    ].filter(Boolean).join(' '));
+    const bateNome = !termo || alvoBusca.includes(termo);
+
     return bateCidade && bateStatus && bateNome;
   });
+
+  const filteredCountEl = document.getElementById('financeFilteredCount');
+  if (filteredCountEl) {
+    const somaFiltrada = filtrados.reduce((acc, { info }) => {
+      if (info?.statusKey === 'exempt') return acc;
+      const val = info?.statusKey === 'paid' ? Number(info?.paidAmount || 0) : Number(info?.expectedAmount || 0);
+      return acc + (Number.isFinite(val) ? val : 0);
+    }, 0);
+    const totalFmt = typeof formatarMoedaBRL === 'function' ? formatarMoedaBRL(somaFiltrada) : somaFiltrada.toFixed(2);
+    filteredCountEl.textContent = `${filtrados.length} ${filtrados.length === 1 ? 'registro' : 'registros'} • ${totalFmt}`;
+  }
 
   if (filtrados.length === 0) {
     tbody.innerHTML = '<tr><td colspan="6" class="muted small" style="padding: 12px;">Nenhum aluno ativo encontrado para este filtro.</td></tr>';
     return;
   }
 
-  tbody.innerHTML = filtrados.map(({ aluno, info }) => {
-    const idade = aluno.birth_date ? calcularIdade(aluno.birth_date) : null;
+  tbody.innerHTML = filtrados.map(({ aluno = {}, info = {} }) => {
+    const idade = aluno.birth_date && typeof calcularIdade === 'function' ? calcularIdade(aluno.birth_date) : null;
     const ehMenor = idade !== '' && idade !== null && idade < 18;
-    const alertaTag = !info.alertasAtivos
+    const alertaTag = info.alertasAtivos === false
       ? '<span class="muted small" style="margin-left: 6px;" title="Alertas de atraso desativados">🔕</span>'
       : '';
     const menorTag = ehMenor && aluno.guardian_name
       ? `<br><small class="muted">Resp.: ${escapeHtml(aluno.guardian_name)}</small>`
       : '';
 
+    const formatarValor = typeof formatarMoedaBRL === 'function'
+      ? formatarMoedaBRL
+      : (v) => `R$ ${Number(v || 0).toFixed(2)}`;
+
     const valorExibido = info.statusKey === 'exempt'
       ? 'Isento'
       : info.statusKey === 'paid'
-        ? formatarMoedaBRL(info.paidAmount)
-        : formatarMoedaBRL(info.expectedAmount);
+        ? formatarValor(info.paidAmount)
+        : formatarValor(info.expectedAmount);
+
+    const alunoIdSeguro = escapeHtml(JSON.stringify(String(aluno.id || '')));
 
     const botaoBaixaRapida = (info.statusKey === 'pending' || info.statusKey === 'overdue')
-      ? `<button type="button" class="primary" onclick="event.stopPropagation(); darBaixaRapidaMensalidade('${aluno.id}')" style="padding: 4px 10px; font-size: 0.78rem;">✓ Baixar</button>`
-      : `<button type="button" class="ghost" onclick="event.stopPropagation(); abrirModalFinanceiro('${aluno.id}')" style="padding: 4px 10px; font-size: 0.78rem;">Detalhes</button>`;
+      ? `<button type="button" class="primary" onclick='event.stopPropagation(); darBaixaRapidaMensalidade(${alunoIdSeguro})' style="padding: 4px 10px; font-size: 0.78rem;">✓ Baixar</button>`
+      : `<button type="button" class="ghost" onclick='event.stopPropagation(); abrirModalFinanceiro(${alunoIdSeguro})' style="padding: 4px 10px; font-size: 0.78rem;">Detalhes</button>`;
 
     return `
-      <tr onclick="abrirModalFinanceiro('${aluno.id}')" style="cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06);" title="Clique para gerenciar mensalidade, valor, isenção ou avisos">
+      <tr onclick='abrirModalFinanceiro(${alunoIdSeguro})' style="cursor: pointer; border-bottom: 1px solid rgba(255,255,255,0.06);" title="Clique para gerenciar mensalidade, valor, isenção ou avisos">
         <td style="padding: 10px 8px;">
           <strong>${escapeHtml(aluno.full_name || 'Sem nome')}</strong>${alertaTag}
           ${menorTag}
         </td>
         <td style="padding: 10px 8px;">${escapeHtml(valorExibido)}</td>
-        <td style="padding: 10px 8px;">Dia ${escapeHtml(info.dueDay)}</td>
+        <td style="padding: 10px 8px;">Dia ${escapeHtml(info.dueDay ?? 10)}</td>
         <td style="padding: 10px 8px;">
-          <span style="color: ${info.statusColor}; font-weight: 700;">${escapeHtml(info.statusLabel)}</span>
+          <span style="color: ${escapeHtml(info.statusColor || 'inherit')}; font-weight: 700;">${escapeHtml(info.statusLabel || '')}</span>
         </td>
-        <td style="padding: 10px 8px; color: ${info.delayDays > 0 ? '#ff6b6b' : 'inherit'};">
-          ${escapeHtml(info.delayText)}
+        <td style="padding: 10px 8px; color: ${(Number(info.delayDays) || 0) > 0 ? '#ff6b6b' : 'inherit'};">
+          ${escapeHtml(info.delayText || '-')}
         </td>
         <td style="padding: 10px 8px;">${botaoBaixaRapida}</td>
       </tr>
@@ -4613,22 +5900,28 @@ if (deleteAccountBtnEl) {
 const adminDeleteStudentBtn = document.getElementById('adminDeleteStudentBtn');
 if (adminDeleteStudentBtn) {
   adminDeleteStudentBtn.addEventListener('click', async () => {
-    const { data: { session } } = await client.auth.getSession();
-    if (!session) {
-      mostrarMensagem('adminDeleteStudentMessage', 'Sessão expirada. Faça login novamente.', 'error');
-      return;
-    }
+    if (adminDeleteStudentBtn.disabled) return;
 
+    const validacao = await validarAcaoCritica({
+      requerSessao: true,
+      requerAdmin: true,
+      rotuloAcao: 'excluir cadastro de aluno'
+    });
+    if (!validacao.ok) return;
+
+    const session = validacao.session;
     const userId = document.getElementById('editUserId')?.value;
     const nomeAluno = document.getElementById('editName')?.value || 'este aluno';
 
     if (!userId) {
       mostrarMensagem('adminDeleteStudentMessage', 'ID do aluno não encontrado.', 'error');
+      if (typeof showToast === 'function') showToast('ID do aluno não encontrado.', 'error');
       return;
     }
 
     if (userId === session.user.id) {
       mostrarMensagem('adminDeleteStudentMessage', 'Para excluir sua própria conta, utilize a opção em Meu Perfil.', 'error');
+      if (typeof showToast === 'function') showToast('Use Meu Perfil para gerenciar sua própria conta.', 'info');
       return;
     }
 
@@ -4638,46 +5931,50 @@ if (adminDeleteStudentBtn) {
     const confirmacao2 = prompt(`Para confirmar a exclusão de ${nomeAluno}, digite EXCLUIR:`);
     if (confirmacao2 !== 'EXCLUIR') {
       mostrarMensagem('adminDeleteStudentMessage', 'Exclusão cancelada. Digite EXCLUIR exatamente para confirmar.', 'error');
+      if (typeof showToast === 'function') showToast('Exclusão cancelada.', 'info');
       return;
     }
 
-    adminDeleteStudentBtn.disabled = true;
-    adminDeleteStudentBtn.textContent = 'Excluindo...';
+    setButtonLoading(adminDeleteStudentBtn, true, 'Excluindo...');
 
-    const { error: errVotes } = await client.from('poll_votes').delete().eq('user_id', userId);
-    if (errVotes) {
-      adminDeleteStudentBtn.disabled = false;
-      adminDeleteStudentBtn.textContent = '🗑️ Excluir cadastro';
-      mostrarMensagem('adminDeleteStudentMessage', 'Erro ao remover votos do aluno: ' + errVotes.message, 'error');
-      return;
+    try {
+      const { error: errVotes } = await client.from('poll_votes').delete().eq('user_id', userId);
+      if (errVotes) {
+        mostrarMensagem('adminDeleteStudentMessage', 'Erro ao remover votos do aluno: ' + errVotes.message, 'error');
+        if (typeof showToast === 'function') showToast('Erro ao remover votos do aluno.', 'error');
+        return;
+      }
+
+      const { data: deletedRows, error: deleteError } = await client
+        .from('profiles')
+        .delete()
+        .eq('id', userId)
+        .select();
+
+      if (deleteError) {
+        console.error('Erro ao excluir cadastro do aluno:', deleteError);
+        mostrarMensagem('adminDeleteStudentMessage', 'Erro ao excluir cadastro: ' + deleteError.message, 'error');
+        if (typeof showToast === 'function') showToast('Erro ao excluir cadastro do aluno.', 'error');
+        return;
+      }
+
+      if (!deletedRows || deletedRows.length === 0) {
+        const msgRls = 'Nenhum registro excluído. Verifique as políticas (RLS) de DELETE na tabela profiles no Supabase.';
+        mostrarMensagem('adminDeleteStudentMessage', msgRls, 'error');
+        if (typeof showToast === 'function') showToast(msgRls, 'error', 5000);
+        return;
+      }
+
+      mostrarMensagem('adminDeleteStudentMessage', 'Cadastro excluído com sucesso!', 'success');
+      if (typeof showToast === 'function') showToast('Cadastro excluído com sucesso!', 'success');
+
+      setTimeout(() => {
+        document.getElementById('adminEditModal')?.classList.add('hidden');
+        if (typeof carregarAlunos === 'function') carregarAlunos();
+      }, 900);
+    } finally {
+      setButtonLoading(adminDeleteStudentBtn, false);
     }
-
-    const { data: deletedRows, error: deleteError } = await client
-      .from('profiles')
-      .delete()
-      .eq('id', userId)
-      .select();
-
-    adminDeleteStudentBtn.disabled = false;
-    adminDeleteStudentBtn.textContent = '🗑️ Excluir cadastro';
-
-    if (deleteError) {
-      console.error('Erro ao excluir cadastro do aluno:', deleteError);
-      mostrarMensagem('adminDeleteStudentMessage', 'Erro ao excluir cadastro: ' + deleteError.message, 'error');
-      return;
-    }
-
-    if (!deletedRows || deletedRows.length === 0) {
-      mostrarMensagem('adminDeleteStudentMessage', 'Nenhum registro excluído. Verifique as políticas (RLS) de DELETE na tabela profiles no Supabase.', 'error');
-      return;
-    }
-
-    mostrarMensagem('adminDeleteStudentMessage', 'Cadastro excluído com sucesso!', 'success');
-
-    setTimeout(() => {
-      document.getElementById('adminEditModal')?.classList.add('hidden');
-      if (typeof carregarAlunos === 'function') carregarAlunos();
-    }, 900);
   });
 }
 
@@ -4829,13 +6126,120 @@ function escapeHtml(str) {
 
 verificarSessao();
 
-if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch((err) => {
-      console.warn("Aviso ao registrar sw.js:", err);
-    });
+// ==========================================
+// REGISTO LIMPO DO SERVICE WORKER E AVISO DE NOTIFICAÇÕES
+// ==========================================
+function obterConfigServiceWorker() {
+  const cfg = typeof obterConfigApp === "function" ? obterConfigApp() : (window.APP_CONFIG || {});
+  return {
+    swPath: cfg.swPath || "./sw.js",
+    swScope: cfg.swScope || "./"
+  };
+}
+
+function garantirBannerNotificacoes() {
+  let banner = document.getElementById("notif-permission-banner");
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "notif-permission-banner";
+    banner.className = "notif-banner hidden";
+    banner.setAttribute("role", "status");
+    banner.innerHTML = `
+      <span id="notif-banner-text"></span>
+      <div class="notif-banner-actions">
+        <button type="button" id="notif-banner-action-btn" class="btn-secondary">Ativar notificações</button>
+        <button type="button" id="notif-banner-dismiss-btn" class="btn-ghost" aria-label="Fechar aviso">✕</button>
+      </div>
+    `;
+    document.body.prepend(banner);
+
+    const dismissBtn = document.getElementById("notif-banner-dismiss-btn");
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", () => {
+        banner.classList.add("hidden");
+      });
+    }
+  }
+  return banner;
+}
+
+async function solicitarOuRevalidarNotificacoes() {
+  if (typeof Notification === "undefined") {
+    if (typeof showToast === "function") {
+      showToast("Este navegador não suporta notificações push.", "info");
+    }
+    return;
+  }
+
+  if (Notification.permission === "denied") {
+    if (typeof showToast === "function") {
+      showToast(
+        "As notificações estão bloqueadas no navegador. Abra as definições do site (ícone ao lado do endereço) e mude Notificações para Permitir.",
+        "error",
+        6000
+      );
+    }
+    atualizarAvisoNotificacoesUI();
+    return;
+  }
+
+  if (Notification.permission === "default") {
+    try {
+      const resultado = await Notification.requestPermission();
+      atualizarAvisoNotificacoesUI();
+      if (resultado === "granted" && typeof showToast === "function") {
+        showToast("Notificações ativadas com sucesso!", "success");
+      }
+    } catch (err) {
+      console.warn("Erro ao solicitar permissão de notificação:", err);
+    }
+    return;
+  }
+
+  atualizarAvisoNotificacoesUI();
+}
+
+function atualizarAvisoNotificacoesUI() {
+  if (typeof Notification === "undefined") return;
+
+  const banner = garantirBannerNotificacoes();
+  const textoEl = document.getElementById("notif-banner-text");
+  const actionBtn = document.getElementById("notif-banner-action-btn");
+  if (!textoEl || !actionBtn) return;
+
+  if (Notification.permission === "denied") {
+    textoEl.textContent =
+      "Notificações bloqueadas neste navegador. Para receber avisos do treino e comunicados, permita notificações nas configurações do site e clique em Verificar novamente.";
+    actionBtn.textContent = "Verificar novamente";
+    actionBtn.onclick = () => solicitarOuRevalidarNotificacoes();
+    banner.classList.remove("hidden");
+    return;
+  }
+
+  banner.classList.add("hidden");
+}
+
+function registrarServiceWorkerLimpo() {
+  if (!("serviceWorker" in navigator)) return;
+
+  const { swPath, swScope } = obterConfigServiceWorker();
+
+  window.addEventListener("load", async () => {
+    try {
+      const reg = await navigator.serviceWorker.register(swPath, { scope: swScope });
+
+      if (reg.waiting && typeof reg.waiting.postMessage === "function") {
+        reg.waiting.postMessage({ type: "SKIP_WAITING" });
+      }
+    } catch (err) {
+      console.warn("Aviso ao registrar Service Worker:", err);
+    }
+
+    atualizarAvisoNotificacoesUI();
   });
 }
+
+registrarServiceWorkerLimpo();
 
 const btnEsqueciSenha = document.getElementById("btnEsqueciSenha");
 if (btnEsqueciSenha) {
@@ -4934,6 +6338,10 @@ async function enviarNotificacaoOneSignal({ title, message, url = '', external_u
   }
   if (!title || !message) return { ok: false, skipped: true };
 
+  if (typeof validarRedeOnline === 'function' && !validarRedeOnline('Sem conexão com a internet para enviar notificação push.')) {
+    return { ok: false, skipped: true, reason: 'offline' };
+  }
+
   try {
     const payload = {
       title: String(title),
@@ -4956,10 +6364,16 @@ async function enviarNotificacaoOneSignal({ title, message, url = '', external_u
     const result = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       console.warn('[OneSignal] Falha ao enviar notificação push:', result);
+      if (typeof showToast === 'function') {
+        showToast('Comunicado salvo, mas houve falha ao disparar a notificação push.', 'info', 4000);
+      }
     }
     return { ok: resp.ok, result };
   } catch (err) {
     console.warn('[OneSignal] Erro ao chamar endpoint de push:', err);
+    if (typeof showToast === 'function') {
+      showToast('Comunicado salvo, mas não foi possível enviar a notificação push agora.', 'info', 4000);
+    }
     return { ok: false, error: err?.message };
   }
 }

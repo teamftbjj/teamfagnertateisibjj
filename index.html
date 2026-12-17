@@ -40,6 +40,15 @@
       <button type="button" id="btnApplyPwaUpdate" class="primary" style="padding: 6px 12px; font-size: 0.85rem;">Atualizar agora</button>
     </div>
 
+    <!-- Banner de permissão de notificações push -->
+    <div id="notif-permission-banner" class="notif-banner hidden" role="region" aria-label="Notificações">
+      <span id="notif-banner-text">Ative as notificações para receber avisos de treino, comunicados e eventos da equipe.</span>
+      <div class="notif-banner-actions">
+        <button type="button" id="notif-banner-action-btn">Ativar notificações</button>
+        <button type="button" id="notif-banner-dismiss-btn" aria-label="Fechar aviso">✕</button>
+      </div>
+    </div>
+
     <main>
       <section id="authView" class="auth-layout">
         <div class="hero">
@@ -375,6 +384,26 @@
                 </div>
               </div>
             </div>
+
+            <!-- Filtro rápido e contador de check-ins de hoje -->
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:10px;">
+              <input
+                type="search"
+                id="checkinTodaySearch"
+                placeholder="Filtrar atleta ou faixa hoje..."
+                style="flex: 1; min-width: 180px; padding: 7px 10px; font-size: 0.88rem;"
+              >
+              <select id="checkinTodayBeltFilter" style="width: auto; padding: 7px 10px; font-size: 0.88rem;">
+                <option value="">Todas as faixas</option>
+                <option value="Branca">Branca</option>
+                <option value="Azul">Azul</option>
+                <option value="Roxa">Roxa</option>
+                <option value="Marrom">Marrom</option>
+                <option value="Preta">Preta</option>
+              </select>
+              <span id="checkinTodayCount" class="muted small"></span>
+            </div>
+
             <div id="checkinMessage" class="message" role="status"></div>
             <div id="checkinsTodayList" style="margin-top:8px;"><div class="empty">Carregando check-ins de hoje...</div></div>
           </div>
@@ -764,8 +793,29 @@
                 <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
                   <input id="checkinReportMonth" type="month" style="width: auto;">
                   <button type="button" id="btnRefreshCheckinReport" class="ghost" style="padding: 6px 12px; font-size: 0.85rem;">Atualizar</button>
+                  <button type="button" id="exportCheckinsCsvBtn" class="ghost" style="padding: 6px 12px; font-size: 0.85rem;">⬇️ Exportar CSV</button>
                 </div>
               </div>
+
+              <!-- Filtros e resumo do relatório mensal -->
+              <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px;">
+                <input
+                  id="checkinReportSearch"
+                  type="search"
+                  placeholder="Buscar atleta no relatório..."
+                  style="flex: 1; min-width: 180px; padding: 7px 10px; font-size: 0.88rem;"
+                >
+                <select id="checkinReportBeltFilter" style="width: auto; padding: 7px 10px; font-size: 0.88rem;">
+                  <option value="">Todas as faixas</option>
+                  <option value="Branca">Branca</option>
+                  <option value="Azul">Azul</option>
+                  <option value="Roxa">Roxa</option>
+                  <option value="Marrom">Marrom</option>
+                  <option value="Preta">Preta</option>
+                </select>
+                <span id="checkinReportSummary" class="muted small"></span>
+              </div>
+
               <div style="overflow-x: auto;">
                 <table style="width: 100%; border-collapse: collapse; text-align: left;">
                   <thead>
@@ -860,7 +910,8 @@
             <!-- SUB-ABA 1: MENSALIDADES -->
             <div id="financeSubTabPanelMonthly" class="finance-subtab-panel">
               <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 14px;">
-                <input id="financeSearchInput" type="search" placeholder="Buscar aluno ativo por nome..." style="flex: 1; min-width: 200px;">
+                <input id="financeSearchInput" type="search" placeholder="Buscar aluno ativo por nome ou responsável..." style="flex: 1; min-width: 200px;">
+                <span id="financeFilteredCount" class="muted small"></span>
                 <div style="display: flex; gap: 6px; flex-wrap: wrap;">
                   <button type="button" class="finance-filter-btn primary" data-filter="all" style="padding: 6px 12px; font-size: 0.85rem;">Todos</button>
                   <button type="button" class="finance-filter-btn ghost" data-filter="overdue" style="padding: 6px 12px; font-size: 0.85rem;">Atrasados</button>
@@ -1095,7 +1146,7 @@
   </div>
 
   <!-- Modal Prévia do Card de Check-in -->
-  <div id="modalPreviewCardCheckin" class="modal hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,.82); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 16px;">
+  <div id="modalPreviewCardCheckin" class="modal hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,.82); align-items: center; justify-content: center; z-index: 9999; padding: 16px;">
     <div style="background: #18181b; border: 1px solid #27272a; border-radius: 16px; max-width: 420px; width: 100%; padding: 16px; text-align: center;">
       <h3 style="margin: 0 0 12px; color: #fff; font-size: 16px;">Card de Check-in</h3>
       <img id="imgPreviewCardCheckin" alt="Card de Check-in" style="width: 100%; max-height: 65vh; object-fit: contain; border-radius: 12px; background: #09090b;" />
@@ -1108,7 +1159,7 @@
   </div>
 
   <!-- Modal Regulamento do App -->
-  <div id="appTermsModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 16px;">
+  <div id="appTermsModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
     <div class="panel" style="max-width: 560px; width: 100%; max-height: 85vh; overflow-y: auto;">
       <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;">
         <h3 style="margin: 0;">Regulamento e Condições de Uso</h3>
@@ -1121,7 +1172,7 @@
   </div>
 
   <!-- Modal Recorte de Avatar -->
-  <div id="cropModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 16px;">
+  <div id="cropModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; align-items: center; justify-content: center; padding: 16px;">
     <div class="panel" style="max-width: 380px; width: 100%; text-align: center;">
       <h3 style="margin-top: 0;">Ajustar foto do perfil</h3>
       <canvas id="cropCanvas" width="260" height="260" style="border: 1px solid var(--line); border-radius: 50%; cursor: grab; margin: 10px auto; display: block;"></canvas>
@@ -1244,7 +1295,7 @@
   </div>
 
   <!-- Modal Detalhes Financeiros -->
-  <div id="financeDetailModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; display: none; align-items: center; justify-content: center; padding: 16px; overflow-y: auto;">
+  <div id="financeDetailModal" class="hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 9999; align-items: center; justify-content: center; padding: 16px; overflow-y: auto;">
     <div class="panel" style="max-width: 520px; width: 100%; max-height: 88vh; overflow-y: auto;">
       <input type="hidden" id="finModalStudentId">
       <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 10px;">
@@ -1306,3 +1357,9 @@
   <script src="app.js"></script>
 </body>
 </html>
+
+<ElicitationsGroup message="Como você quer continuar agora?">
+  <Elicitation label="Revisar darBaixaRapidaMensalidade" query="Como deixar darBaixaRapidaMensalidade e lançamentos financeiros sincronizados com cache e resumo?"/>
+  <Elicitation label="Revisar carregarMinhaOfensivaTreinos" query="Como otimizar carregarMinhaOfensivaTreinos com cache e cálculo rápido de sequência de treinos?"/>
+  <Elicitation label="Conferir se há funções duplicadas no app.js" query="Como revisar rapidamente meu app.js para evitar funções duplicadas ou erros de carregamento?"/>
+</ElicitationsGroup>
