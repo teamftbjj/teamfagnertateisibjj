@@ -30,12 +30,12 @@
     }
   ],
   "screenshots": [
-    {
-      "src": "./screenshot-login.png",
-      "sizes": "1920x1080",
-      "type": "image/png",
-      "form_factor": "wide",
-      "label": "Ecrã de entrada do aplicativo Fagner Tateisi BJJ"
-    }
-  ]
+  {
+    "src": "./screenshot-login.png",
+    "sizes": "1344x761",
+    "type": "image/png",
+    "form_factor": "wide",
+    "label": "Tela de entrada do aplicativo Fagner Tateisi BJJ"
+  }
+]
 }

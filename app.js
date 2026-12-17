@@ -1841,6 +1841,25 @@ document.getElementById('btnShareCheckinCard')?.addEventListener('click', async 
   abrirPreviewCardCheckin(blob, `checkin-${obterDataLocalISO()}.png`);
 });
 
+function popularFiltroFaixasCheckinHoje(selectEl) {
+  if (!selectEl || selectEl.tagName !== 'SELECT') return;
+  if (typeof listaFaixasOrdenadas === 'undefined' || !Array.isArray(listaFaixasOrdenadas)) return;
+
+  const valorAtual = selectEl.value || '';
+  selectEl.innerHTML = '<option value="">Todas as faixas</option>';
+
+  listaFaixasOrdenadas.forEach((faixa) => {
+    const opt = document.createElement('option');
+    opt.value = faixa;
+    opt.textContent = faixa;
+    selectEl.appendChild(opt);
+  });
+
+  if (valorAtual && listaFaixasOrdenadas.includes(valorAtual)) {
+    selectEl.value = valorAtual;
+  }
+}
+
 async function carregarCheckinsHoje() {
   const container = document.getElementById('checkinsTodayList');
   const btnCheckin = document.getElementById('btnDoCheckin');
@@ -1913,6 +1932,8 @@ async function carregarCheckinsHoje() {
   }
 
   if (!container) return;
+
+  popularFiltroFaixasCheckinHoje(beltFilter);
 
   if (lista.length === 0) {
     if (countEl) countEl.textContent = '0 presenças';
@@ -2270,96 +2291,6 @@ async function carregarRelatorioMensalCheckins() {
   }
 
   renderRelatorio();
-}
-
-async function carregarRelatorioMensalCheckins() {
-  const tbody = document.getElementById('checkinMonthlyReportTable');
-  const monthInput = document.getElementById('checkinReportMonth');
-  if (!tbody) return;
-
-  if (monthInput && !monthInput.value) {
-    monthInput.value = obterMesAtualISO();
-  }
-  const mesRef = monthInput?.value || obterMesAtualISO();
-
-  const { data: { session } } = await client.auth.getSession();
-  if (!session) return;
-
-  const isAdmin = perfilAtualCache?.role === 'admin';
-  if (!isAdmin) {
-    tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 10px;">Acesso restrito a professor/administrador.</td></tr>';
-    return;
-  }
-
-  const [anoStr, mesStr] = mesRef.split('-');
-  const ano = parseInt(anoStr, 10);
-  const mes = parseInt(mesStr, 10);
-  const inicioMes = `${anoStr}-${mesStr}-01`;
-  const ultimoDia = new Date(ano, mes, 0).getDate();
-  const fimMes = `${anoStr}-${mesStr}-${String(ultimoDia).padStart(2, '0')}`;
-
-  const [resAlunos, resCheckins] = await Promise.all([
-    client.from('profiles').select('id, full_name, belt, is_active').neq('is_active', false).order('full_name', { ascending: true }),
-    client.from('check_ins').select('user_id, student_name, belt, checkin_date, checked_in_at').gte('checkin_date', inicioMes).lte('checkin_date', fimMes)
-  ]);
-
-  if (resAlunos.error || resCheckins.error) {
-    tbody.innerHTML = '<tr><td colspan="4" style="padding: 10px; color: #ff6b6b;">Erro ao carregar relatório mensal de check-ins.</td></tr>';
-    return;
-  }
-
-  const resumoPorAluno = new Map();
-
-  (resAlunos.data || []).forEach((aluno) => {
-    resumoPorAluno.set(String(aluno.id), {
-      studentName: aluno.full_name || 'Atleta',
-      belt: normalizarFaixa(aluno.belt || 'Branca'),
-      count: 0,
-      lastCheckin: null
-    });
-  });
-
-  (resCheckins.data || []).forEach((chk) => {
-    const key = String(chk.user_id);
-    if (!resumoPorAluno.has(key)) {
-      resumoPorAluno.set(key, {
-        studentName: chk.student_name || 'Atleta',
-        belt: normalizarFaixa(chk.belt || 'Branca'),
-        count: 0,
-        lastCheckin: null
-      });
-    }
-    const atual = resumoPorAluno.get(key);
-    atual.count += 1;
-    const dataRef = chk.checked_in_at || chk.checkin_date;
-    if (!atual.lastCheckin || new Date(dataRef) > new Date(atual.lastCheckin)) {
-      atual.lastCheckin = dataRef;
-    }
-  });
-
-  const linhas = [...resumoPorAluno.values()].sort((a, b) => {
-    if (b.count !== a.count) return b.count - a.count;
-    return a.studentName.localeCompare(b.studentName, 'pt-BR');
-  });
-
-  if (linhas.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="4" class="muted small" style="padding: 10px;">Nenhum aluno encontrado.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = linhas.map((item) => {
-    const ultimoFmt = item.lastCheckin
-      ? new Date(item.lastCheckin).toLocaleDateString('pt-BR')
-      : '-';
-    return `
-      <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
-        <td style="padding: 9px 8px;"><strong>${escapeHtml(item.studentName)}</strong></td>
-        <td style="padding: 9px 8px;">${renderizarFaixaComListras(item.belt)}</td>
-        <td style="padding: 9px 8px;"><span class="badge">${item.count} ${item.count === 1 ? 'treino' : 'treinos'}</span></td>
-        <td style="padding: 9px 8px;">${escapeHtml(ultimoFmt)}</td>
-      </tr>
-    `;
-  }).join('');
 }
 
 document.getElementById('checkinReportMonth')?.addEventListener('change', carregarRelatorioMensalCheckins);
@@ -3023,8 +2954,85 @@ async function carregarSubidasDeFaixa() {
 
 let perfilAtualCache = null;
 
+function obterCorSolidaFaixa(faixaNome) {
+  const faixa = typeof normalizarFaixa === 'function'
+    ? normalizarFaixa(faixaNome)
+    : String(faixaNome || 'Branca').trim();
+
+  const mapa = {
+    'Branca': '#f8fafc',
+    'Cinza e Branca': '#9ca3af',
+    'Cinza': '#9ca3af',
+    'Cinza e Preta': '#9ca3af',
+    'Amarela e Branca': '#facc15',
+    'Amarela': '#facc15',
+    'Amarela e Preta': '#facc15',
+    'Laranja e Branca': '#fb923c',
+    'Laranja': '#fb923c',
+    'Laranja e Preta': '#fb923c',
+    'Verde e Branca': '#22c55e',
+    'Verde': '#22c55e',
+    'Verde e Preta': '#22c55e',
+    'Azul': '#2563eb',
+    'Roxa': '#7e22ce',
+    'Marrom': '#78350f',
+    'Preta': '#18181b',
+    'Coral': '#f97316',
+    'Vermelha': '#dc2626'
+  };
+
+  return mapa[faixa] || '#7e22ce';
+}
+
+function renderizarFaixaCarteirinhas(faixaNome, grauNum = 0) {
+  const faixa = typeof normalizarFaixa === 'function'
+    ? normalizarFaixa(faixaNome)
+    : String(faixaNome || 'Branca').trim();
+
+  const grau = Math.max(0, Math.min(10, parseInt(grauNum, 10) || 0));
+  const corFundo = obterCorSolidaFaixa(faixa);
+  const claras = typeof faixasClaras !== 'undefined' && Array.isArray(faixasClaras)
+    ? faixasClaras
+    : ['Branca', 'Cinza e Branca', 'Cinza', 'Cinza e Preta', 'Amarela e Branca', 'Amarela', 'Amarela e Preta'];
+  const textoEscuro = claras.includes(faixa);
+  const corTexto = textoEscuro ? '#111111' : '#ffffff';
+
+  const escapeSeg = (v) => (typeof escapeHtml === 'function' ? escapeHtml(v) : String(v || ''));
+
+  let corListra = null;
+  if (faixa.endsWith('e Branca')) {
+    corListra = '#ffffff';
+  } else if (faixa.endsWith('e Preta')) {
+    corListra = '#111111';
+  }
+
+  const detalhesFaixaHtml = corListra
+    ? `<span class="cred-belt-stripes">
+        <span class="cred-belt-stripe" style="background:${corListra};border:1px solid rgba(0,0,0,0.45);"></span>
+        <span class="cred-belt-stripe" style="background:${corListra};border:1px solid rgba(0,0,0,0.45);"></span>
+        <span class="cred-belt-stripe" style="background:${corListra};border:1px solid rgba(0,0,0,0.45);"></span>
+      </span>`
+    : '';
+
+  const ponteiraCor = faixa === 'Preta' ? '#dc2626' : '#111111';
+  const listrasGrauHtml = Array.from({ length: Math.min(grau, 6) })
+    .map(() => `<span class="cred-belt-degree"></span>`)
+    .join('');
+
+  return `
+    <span class="cred-belt-strip" aria-label="Faixa ${escapeSeg(faixa)} - ${grau}º Grau">
+      <span class="cred-belt-body" style="background:${corFundo};color:${corTexto};">
+        ${detalhesFaixaHtml}<span>FAIXA ${escapeSeg(faixa.toUpperCase())}</span>
+      </span>
+      <span class="cred-belt-tip" style="background:${ponteiraCor};" title="${grau}º Grau">
+        ${listrasGrauHtml || `<span class="cred-belt-degree-empty">${grau}º</span>`}
+      </span>
+    </span>
+  `;
+}
+
 function atualizarCarteirinhaDigital() {
-  const data = perfilAtualCache;
+  const data = typeof perfilAtualCache !== 'undefined' ? perfilAtualCache : null;
   if (!data) return;
 
   const setText = (id, val) => {
@@ -3033,13 +3041,24 @@ function atualizarCarteirinhaDigital() {
   };
 
   setText('credName', data.full_name || 'Atleta');
-  const faixa = normalizarFaixa(data.belt);
+  const faixa = typeof normalizarFaixa === 'function' ? normalizarFaixa(data.belt) : (data.belt || 'Branca');
   const grau = parseInt(data.degree, 10) || 0;
-  setText('credBeltLine', `Faixa ${faixa} • ${grau}º Grau`);
-  setText('credCategory', data.weight_category || obterCategoriaIdade(calcularIdade(data.birth_date)) || '—');
 
-  const cidadeLimpa = limparNomeCidadeSalva(data.city || '');
-  const ufLimpa = data.state || extrairUFDeCidadeSalva(data.city || '');
+  const beltLineEl = document.getElementById('credBeltLine');
+  if (beltLineEl) {
+    beltLineEl.innerHTML = renderizarFaixaCarteirinhas(faixa, grau);
+  }
+
+  setText(
+    'credCategory',
+    data.weight_category ||
+      (typeof obterCategoriaIdade === 'function' && typeof calcularIdade === 'function'
+        ? obterCategoriaIdade(calcularIdade(data.birth_date))
+        : '—')
+  );
+
+  const cidadeLimpa = typeof limparNomeCidadeSalva === 'function' ? limparNomeCidadeSalva(data.city || '') : (data.city || '');
+  const ufLimpa = data.state || (typeof extrairUFDeCidadeSalva === 'function' ? extrairUFDeCidadeSalva(data.city || '') : '');
   setText('credLocation', cidadeLimpa && ufLimpa ? `${cidadeLimpa}/${ufLimpa}` : (cidadeLimpa || ufLimpa || '—'));
   setText('credIdCode', `ID: ${String(data.id || '').slice(0, 8).toUpperCase() || '—'}`);
 
@@ -3065,7 +3084,9 @@ function atualizarCarteirinhaDigital() {
     }
   }
 
-  carregarMinhaOfensivaTreinos();
+  if (typeof carregarMinhaOfensivaTreinos === 'function') {
+    carregarMinhaOfensivaTreinos();
+  }
 }
 
 async function carregarPerfil(userId) {
@@ -3723,132 +3744,6 @@ if (announcementFormEl) {
 
 let listaEnquetesAtual = [];
 
-async function carregarEnquetes() {
-  const container = document.getElementById('pollsContainer');
-  if (!container) return;
-
-  const resultado = await consultarComCacheRecente({
-    chaveCache: 'ftbjj_cache_enquetes_votos',
-    fetcher: async () => {
-      const { data: polls, error: pollsError } = await client
-        .from('polls')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (pollsError) {
-        throw new Error(pollsError.message || 'Erro ao carregar enquetes');
-      }
-
-      const { data: votes, error: votesError } = await client
-        .from('poll_votes')
-        .select('*, profiles:user_id(full_name)');
-
-      if (votesError) {
-        throw new Error(votesError.message || 'Erro ao carregar votos das enquetes');
-      }
-
-      return {
-        polls: Array.isArray(polls) ? polls : [],
-        votes: Array.isArray(votes) ? votes : []
-      };
-    },
-    aoUsarCache: () => {
-      if (typeof showToast === 'function') {
-        showToast('Sem conexão com o servidor. Exibindo enquetes salvas recentemente.', 'info', 3500);
-      }
-    }
-  });
-
-  const payload = resultado?.data || {};
-  const polls = Array.isArray(payload.polls) ? payload.polls : [];
-  const votes = Array.isArray(payload.votes) ? payload.votes : [];
-
-  if (!resultado?.ok && polls.length === 0) {
-    container.innerHTML = '<div class="empty">Não foi possível carregar as enquetes no momento.</div>';
-    return;
-  }
-
-  if (polls.length === 0) {
-    listaEnquetesAtual = [];
-    container.innerHTML = '<div class="empty">Nenhuma enquete ativa no momento.</div>';
-    return;
-  }
-
-  listaEnquetesAtual = polls;
-
-  let isAdmin = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.role === 'admin';
-  let currentUserId = typeof perfilAtualCache !== 'undefined' && perfilAtualCache?.id ? perfilAtualCache.id : null;
-
-  try {
-    if (!currentUserId && navigator.onLine !== false) {
-      const { data: authData } = await client.auth.getUser();
-      currentUserId = authData?.user?.id || null;
-    }
-    if (!isAdmin && currentUserId && navigator.onLine !== false) {
-      const { data: profile } = await client
-        .from('profiles')
-        .select('role')
-        .eq('id', currentUserId)
-        .single();
-      isAdmin = Boolean(profile && profile.role === 'admin');
-    }
-  } catch (_) {
-    // Mantém valores em cache/sessão local se houver falha de rede
-  }
-
-  container.innerHTML = polls.map(poll => {
-    const safePollId = escapeHtml(String(poll.id ?? ''));
-    const pollVotes = votes.filter(v => String(v.poll_id) === String(poll.id));
-    const totalVotos = pollVotes.length;
-    const jaVotou = currentUserId
-      ? pollVotes.some(v => String(v.user_id) === String(currentUserId))
-      : false;
-
-    const dataFormatada = poll.event_date
-      ? new Date(poll.event_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
-      : 'Data a definir';
-
-    let listaVotantesHtml = '';
-    if (isAdmin) {
-      const nomesVotantes = pollVotes
-        .map(v => escapeHtml(v.profiles?.full_name || v.profiles?.name || 'Atleta'))
-        .join(', ') || 'Nenhum voto ainda.';
-      listaVotantesHtml = `
-        <div style="margin-top: 10px; font-size: 0.85rem; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 6px;">
-          <strong>🛡️ Alunos confirmados (${totalVotos}):</strong> <span style="color: #ccc;">${nomesVotantes}</span>
-        </div>
-      `;
-    }
-
-    const botaoVoto = jaVotou ? `
-      <button type="button" onclick="votarEnquete('${safePollId}', 'remover')" style="background: #e74c3c; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">❌ Cancelar minha presença</button>
-    ` : `
-      <button type="button" onclick="votarEnquete('${safePollId}', 'votar')" style="background: #2ecc71; color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; font-weight: 600;">✅ Confirmar Presença</button>
-    `;
-
-    const botoesAdminPoll = isAdmin ? `
-      <div style="margin-top: 10px; display: flex; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px;">
-        <button type="button" onclick="abrirModalEditarEnquete('${safePollId}')" style="background: #f39c12; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">✏️ Editar</button>
-        <button type="button" onclick="deletarEnquete('${safePollId}')" style="background: #e74c3c; color: #fff; border: none; padding: 4px 8px; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">🗑️ Excluir</button>
-      </div>
-    ` : '';
-
-    return `
-      <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.1); padding: 15px; border-radius: 8px; margin-bottom: 12px;">
-        <h3 style="margin: 0 0 5px 0; color: #fff;">${escapeHtml(poll.title || '')}</h3>
-        <p style="margin: 0 0 10px 0; color: #d4af37; font-size: 0.9rem;">📅 ${escapeHtml(dataFormatada)}</p>
-        <p style="margin: 0 0 12px 0; font-size: 0.9rem; color: #aaa;">Total de confirmações: <strong>${totalVotos}</strong></p>
-
-        <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-          ${botaoVoto}
-        </div>
-
-        ${listaVotantesHtml}
-        ${botoesAdminPoll}
-      </div>
-    `;
-  }).join('');
-}
 
 window.votarEnquete = async function(pollId, acao) {
   const { data: { user } } = await client.auth.getUser();
@@ -4020,70 +3915,6 @@ if (btnTabComunicado && btnTabEnquete && formComunicado && formEnquete) {
   });
 }
 
-async function carregarAniversariantesDoMes() {
-  const container = document.getElementById('birthdaysContainer');
-  if (!container) return;
-
-  const mesAtual = new Date().getMonth() + 1;
-
-  const resultado = await consultarComCacheRecente({
-    chaveCache: `ftbjj_cache_aniversariantes_mes_${mesAtual}`,
-    fetcher: async () => {
-      const { data, error } = await client
-        .from('profiles')
-        .select('full_name, birth_date, belt, is_active')
-        .eq('is_active', true);
-
-      if (error) {
-        throw new Error(error.message || 'Erro ao carregar aniversariantes');
-      }
-      return Array.isArray(data) ? data : [];
-    },
-    aoUsarCache: () => {
-      if (typeof showToast === 'function') {
-        showToast('Sem conexão com o servidor. Exibindo aniversariantes salvos recentemente.', 'info', 3500);
-      }
-    }
-  });
-
-  const data = Array.isArray(resultado?.data) ? resultado.data : [];
-
-  if (!resultado?.ok && data.length === 0) {
-    container.innerHTML = '<span class="muted small">Não foi possível carregar os aniversariantes no momento.</span>';
-    return;
-  }
-
-  const aniversariantes = data.filter(p => {
-    if (!p || p.is_active === false || !p.birth_date) return false;
-    const partes = String(p.birth_date).split('-');
-    const mesNascimento = parseInt(partes[1], 10);
-    return mesNascimento === mesAtual;
-  });
-
-  if (aniversariantes.length === 0) {
-    container.innerHTML = '<span class="muted small">Nenhum aniversariante este mês.</span>';
-    return;
-  }
-
-  aniversariantes.sort((a, b) => {
-    const diaA = parseInt(String(a.birth_date).split('-')[2], 10) || 0;
-    const diaB = parseInt(String(b.birth_date).split('-')[2], 10) || 0;
-    return diaA - diaB;
-  });
-
-  container.innerHTML = aniversariantes.map(p => {
-    const dia = String(p.birth_date).split('-')[2]?.slice(0, 2) || '';
-    const nome = escapeHtml(p.full_name || 'Aluno');
-    const faixa = escapeHtml(normalizarFaixa(p.belt));
-
-    return `
-      <div style="background: rgba(255,255,255,0.06); padding: 8px 12px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1); font-size: 0.9rem; margin-bottom: 6px;">
-        <strong style="color: #d4af37;">Dia ${escapeHtml(dia)}</strong> • ${nome} <span class="muted small">(${faixa})</span>
-      </div>
-    `;
-  }).join('');
-}
-
 async function carregarAlunos() {
   const tbody = document.getElementById('studentsTable');
   if (!tbody) return;
@@ -4162,6 +3993,7 @@ async function carregarAlunos() {
   const filterSexEl = document.getElementById('filterStudentSex');
   const filterWeightCatEl = document.getElementById('filterStudentWeightCategory');
   const filterAgeCatEl = document.getElementById('filterStudentAgeCategory');
+  const filterStatusEl = document.getElementById('filterStudentStatus');
   const clearFiltersBtn = document.getElementById('clearStudentFiltersBtn');
   const searchInput = document.getElementById('studentSearch');
   const exportCsvBtn = document.getElementById('exportStudentsCsvBtn');
@@ -4230,8 +4062,8 @@ async function carregarAlunos() {
       const grauB = parseInt(b.degree, 10) || 0;
       if (grauA !== grauB) return grauB - grauA;
 
-      const nascA = a.birth_date ? new Date(a.birth_date + 'T00:00:00').getTime() : NaN;
-      const nascB = b.birth_date ? new Date(b.birth_date + 'T00:00:00').getTime() : NaN;
+      const nascA = a.birth_date ? new Date(String(a.birth_date).slice(0, 10) + 'T00:00:00').getTime() : NaN;
+      const nascB = b.birth_date ? new Date(String(b.birth_date).slice(0, 10) + 'T00:00:00').getTime() : NaN;
       const validA = !isNaN(nascA);
       const validB = !isNaN(nascB);
       if (validA && validB && nascA !== nascB) return nascA - nascB;
@@ -4339,8 +4171,9 @@ async function carregarAlunos() {
     const sexoFiltro = filterSexEl?.value || '';
     const pesoCatFiltro = filterWeightCatEl?.value || '';
     const idadeCatFiltro = filterAgeCatEl?.value || '';
+    const statusFiltro = filterStatusEl?.value || '';
 
-    const filtrados = data.filter(s => {
+    const filtrados = (Array.isArray(data) ? data : []).filter(s => {
       const alvoBusca = normalizarTextoBusca([
         s.full_name,
         s.city,
@@ -4354,7 +4187,12 @@ async function carregarAlunos() {
       const idadeNum = s.birth_date ? calcularIdade(s.birth_date) : null;
       const idadeCatOk = !idadeCatFiltro || mapearGrupoCategoriaIdade(idadeNum) === idadeCatFiltro;
 
-      return nomeOk && cidadeOk && sexoOk && pesoCatOk && idadeCatOk;
+      const estaAtivo = s.is_active !== false;
+      const statusOk = !statusFiltro
+        || (statusFiltro === 'active' && estaAtivo)
+        || (statusFiltro === 'inactive' && !estaAtivo);
+
+      return nomeOk && cidadeOk && sexoOk && pesoCatOk && idadeCatOk && statusOk;
     });
 
     renderTable(filtrados);
@@ -4365,6 +4203,7 @@ async function carregarAlunos() {
   if (filterSexEl) filterSexEl.onchange = aplicarFiltrosAlunos;
   if (filterWeightCatEl) filterWeightCatEl.onchange = aplicarFiltrosAlunos;
   if (filterAgeCatEl) filterAgeCatEl.onchange = aplicarFiltrosAlunos;
+  if (filterStatusEl) filterStatusEl.onchange = aplicarFiltrosAlunos;
 
   if (clearFiltersBtn) {
     clearFiltersBtn.onclick = () => {
@@ -4373,6 +4212,7 @@ async function carregarAlunos() {
       if (filterSexEl) filterSexEl.value = '';
       if (filterWeightCatEl) filterWeightCatEl.value = '';
       if (filterAgeCatEl) filterAgeCatEl.value = '';
+      if (filterStatusEl) filterStatusEl.value = '';
       aplicarFiltrosAlunos();
     };
   }
@@ -4412,7 +4252,6 @@ async function carregarAlunos() {
 
   aplicarFiltrosAlunos();
 }
-
 // ==========================================
 // FINANCEIRO — MENSALIDADES, GRAUS & LOJA, DESPESAS E CAIXA
 // ==========================================
@@ -4611,7 +4450,7 @@ function popularSelectAlunosExtra(alunos) {
   }
 }
 
-async function carregarFinanceiro() {
+async function carregarFinanceiro(forcarAtualizacao = false) {
   const tbody = document.getElementById('financeStudentsTable');
   const monthInput = document.getElementById('financeMonthInput');
   const expenseDateInput = document.getElementById('expenseDate');
@@ -4625,6 +4464,10 @@ async function carregarFinanceiro() {
 
   if (expenseDateInput && !expenseDateInput.value) {
     expenseDateInput.value = `${mesRef}-01`;
+  }
+
+  if (forcarAtualizacao) {
+    invalidarCacheFinanceiro(mesRef);
   }
 
   tbody.innerHTML = '<tr><td colspan="6" class="muted small" style="padding: 12px;">Carregando financeiro...</td></tr>';
@@ -4643,6 +4486,7 @@ async function carregarFinanceiro() {
     const listaAlunos = await consultarComCacheRecente({
       chave: 'ftbjj_cache_alunos_ativos_financeiro',
       userId: userIdAtual,
+      forcarAtualizacao,
       fetcher: async () => {
         const { data: rows, error } = await client
           .from('profiles')
@@ -4676,6 +4520,7 @@ async function carregarFinanceiro() {
     const pacoteFinanceiro = await consultarComCacheRecente({
       chave: `ftbjj_cache_financeiro_${mesRef}`,
       userId: userIdAtual,
+      forcarAtualizacao,
       fetcher: async () => {
         const [resPagamentos, resExtras, resDespesas] = await Promise.all([
           client.from('monthly_payments').select('*').eq('reference_month', mesRef),
@@ -4740,13 +4585,17 @@ async function carregarFinanceiro() {
       linhas.push(['Tipo', 'Referencia/Data', 'Descricao/Aluno', 'Cidade', 'Status/Categoria', 'Valor'].map(escapar).join(';'));
 
       (Array.isArray(dadosFinanceiroCache) ? dadosFinanceiroCache : []).forEach(({ aluno, info }) => {
+        const valorRef = info?.statusKey === 'paid'
+          ? info?.paidAmount
+          : (info?.statusKey === 'exempt' ? 0 : info?.expectedAmount);
+
         linhas.push([
           'Mensalidade',
           mesRef,
           aluno?.full_name || '',
           aluno?.city || '',
-          info?.statusLabel || info?.status || '',
-          info?.valor ?? ''
+          info?.statusLabel || '',
+          valorRef ?? ''
         ].map(escapar).join(';'));
       });
 
@@ -4967,8 +4816,10 @@ window.darBaixaRapidaMensalidade = async function(studentId) {
   const [anoStr, mesStr] = mesRef.split('-');
   const dueDateIso = `${anoStr}-${mesStr}-${String(dueDay).padStart(2, '0')}`;
   const valorPadrao = Number(item.aluno.monthly_fee) || 0;
+  const metodoPagamento = item.registro?.payment_method || 'pix';
+  const agoraIso = new Date().toISOString();
 
-  const { error } = await client
+  const { data, error } = await client
     .from('monthly_payments')
     .upsert({
       student_id: studentId,
@@ -4976,17 +4827,38 @@ window.darBaixaRapidaMensalidade = async function(studentId) {
       due_date: dueDateIso,
       status: 'paid',
       amount_paid: valorPadrao,
-      payment_method: item.registro?.payment_method || 'pix',
-      paid_at: new Date().toISOString()
-    }, { onConflict: 'student_id,reference_month' });
+      payment_method: metodoPagamento,
+      paid_at: agoraIso
+    }, { onConflict: 'student_id,reference_month' })
+    .select()
+    .single();
 
   if (error) {
     mostrarMensagem('financeMessage', 'Erro ao dar baixa: ' + error.message, 'error');
     return;
   }
 
+  // 1. Atualiza registro e recalcula info em memória para resposta imediata na UI
+  item.registro = data || {
+    ...(item.registro || {}),
+    student_id: studentId,
+    reference_month: mesRef,
+    due_date: dueDateIso,
+    status: 'paid',
+    amount_paid: valorPadrao,
+    payment_method: metodoPagamento,
+    paid_at: agoraIso
+  };
+  item.info = calcularInfoFinanceiraAluno(item.aluno, item.registro);
+  item.status = item.info.statusKey;
+
+  // 2. Limpa cache financeiro do mês, atualiza tabela/resumo na hora e recarrega do servidor
+  await sincronizarEstadoFinanceiroAposMutacao({
+    mesRef,
+    recarregarDoServidor: true
+  });
+
   mostrarMensagem('financeMessage', `Mensalidade de ${item.aluno.full_name || 'aluno'} marcada como paga!`, 'success');
-  await carregarFinanceiro();
 };
 
 function renderizarTabelaReceitasExtras() {
@@ -5037,26 +4909,59 @@ function renderizarTabelaReceitasExtras() {
 }
 
 window.marcarReceitaExtraPaga = async function(id) {
-  const { error } = await client
+  const agoraIso = new Date().toISOString();
+  const item = receitasExtrasCache.find(r => String(r.id) === String(id));
+  const mesRef = item?.reference_month || document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+
+  const { data, error } = await client
     .from('extra_revenues')
-    .update({ payment_status: 'paid', paid_at: new Date().toISOString() })
-    .eq('id', id);
+    .update({ payment_status: 'paid', paid_at: agoraIso })
+    .eq('id', id)
+    .select()
+    .single();
 
   if (error) {
     mostrarMensagem('extraRevenueMessage', 'Erro ao atualizar: ' + error.message, 'error');
     return;
   }
-  await carregarFinanceiro();
+
+  // 1. Atualiza o item diretamente em memória
+  if (item) {
+    item.payment_status = data?.payment_status || 'paid';
+    item.paid_at = data?.paid_at || agoraIso;
+  }
+
+  // 2. Limpa cache do mês, re-renderiza tabelas/resumo na hora e recarrega do servidor
+  await sincronizarEstadoFinanceiroAposMutacao({
+    mesRef,
+    recarregarDoServidor: true
+  });
+
+  mostrarMensagem('extraRevenueMessage', 'Lançamento marcado como pago!', 'success');
 };
 
 window.excluirReceitaExtra = async function(id) {
   if (!confirm('Deseja excluir este lançamento de grau/loja?')) return;
+
+  const item = receitasExtrasCache.find(r => String(r.id) === String(id));
+  const mesRef = item?.reference_month || document.getElementById('financeMonthInput')?.value || obterMesReferenciaPadrao();
+
   const { error } = await client.from('extra_revenues').delete().eq('id', id);
   if (error) {
     mostrarMensagem('extraRevenueMessage', 'Erro ao excluir: ' + error.message, 'error');
     return;
   }
-  await carregarFinanceiro();
+
+  // 1. Remove o item imediatamente da memória
+  receitasExtrasCache = receitasExtrasCache.filter(r => String(r.id) !== String(id));
+
+  // 2. Limpa cache do mês, re-renderiza tabelas/resumo na hora e recarrega do servidor
+  await sincronizarEstadoFinanceiroAposMutacao({
+    mesRef,
+    recarregarDoServidor: true
+  });
+
+  mostrarMensagem('extraRevenueMessage', 'Lançamento excluído com sucesso!', 'success');
 };
 
 function calcularTotalExtraForm() {
@@ -5145,12 +5050,27 @@ function renderizarTabelaDespesas() {
 
 window.excluirDespesa = async function(id) {
   if (!confirm('Deseja excluir esta despesa?')) return;
+
+  const item = despesasCache.find(d => String(d.id) === String(id));
+  const mesRef = item?.reference_month
+    || (item?.expense_date ? String(item.expense_date).slice(0, 7) : '')
+    || document.getElementById('financeMonthInput')?.value
+    || obterMesReferenciaPadrao();
+
   const { error } = await client.from('expenses').delete().eq('id', id);
   if (error) {
     mostrarMensagem('expenseMessage', 'Erro ao excluir despesa: ' + error.message, 'error');
     return;
   }
-  await carregarFinanceiro();
+
+  despesasCache = despesasCache.filter(d => String(d.id) !== String(id));
+
+  await sincronizarEstadoFinanceiroAposMutacao({
+    mesRef,
+    recarregarDoServidor: true
+  });
+
+  mostrarMensagem('expenseMessage', 'Despesa excluída com sucesso!', 'success');
 };
 
 document.getElementById('expenseForm')?.addEventListener('submit', async (e) => {
@@ -5164,31 +5084,50 @@ document.getElementById('expenseForm')?.addEventListener('submit', async (e) => 
   const amount = Math.max(0, parseFloat(document.getElementById('expenseAmount')?.value) || 0);
   const expense_date = document.getElementById('expenseDate')?.value || `${mesRef}-01`;
   const payment_method = document.getElementById('expensePaymentMethod')?.value || 'pix';
+  const referenciaFinal = expense_date.slice(0, 7) || mesRef;
 
   if (!description) {
     mostrarMensagem('expenseMessage', 'Informe a descrição da despesa.', 'error');
     return;
   }
 
-  const { error } = await client.from('expenses').insert([{
+  const novoRegistroPayload = {
     category,
     description,
     amount,
     expense_date,
     payment_method,
-    reference_month: expense_date.slice(0, 7) || mesRef,
+    reference_month: referenciaFinal,
     created_by: session.user.id
-  }]);
+  };
+
+  const { data, error } = await client
+    .from('expenses')
+    .insert([novoRegistroPayload])
+    .select()
+    .single();
 
   if (error) {
     mostrarMensagem('expenseMessage', 'Erro ao salvar despesa: ' + error.message, 'error');
     return;
   }
 
+  const despesaCriada = data || {
+    ...novoRegistroPayload,
+    id: `temp_${Date.now()}`
+  };
+
+  despesasCache = [despesaCriada, ...(Array.isArray(despesasCache) ? despesasCache : [])];
+
   e.target.reset();
   if (document.getElementById('expenseDate')) document.getElementById('expenseDate').value = `${mesRef}-01`;
+
+  await sincronizarEstadoFinanceiroAposMutacao({
+    mesRef: referenciaFinal,
+    recarregarDoServidor: true
+  });
+
   mostrarMensagem('expenseMessage', 'Despesa registrada com sucesso!', 'success');
-  await carregarFinanceiro();
 });
 
 document.querySelectorAll('.finance-subtab-btn').forEach(btn => {
