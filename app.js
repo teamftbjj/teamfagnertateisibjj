@@ -1131,6 +1131,11 @@ function renderizarBlocoBibliotecaTecnicas() {
 
       formEl.reset();
       mostrarMensagem('techniqueLibraryMessage', 'Técnica adicionada à biblioteca do mês!', 'success');
+      enviarNotificacaoOneSignal({
+        title: `Nova técnica: ${title}`,
+        message: `${ROTULOS_CATEGORIA_TECNICA[category] || 'Técnica'}${week_label ? ' • ' + week_label : ''}${summary ? ' — ' + summary.slice(0, 110) : ''}`,
+        data: { type: 'technique', category }
+      });
       await carregarBibliotecaTecnicas();
     });
   }
@@ -2764,6 +2769,11 @@ if (announcementFormEl) {
       mostrarMensagem('announcementMessage', error.message, 'error');
     } else {
       mostrarMensagem('announcementMessage', 'Comunicado publicado com sucesso!', 'success');
+      enviarNotificacaoOneSignal({
+        title: `${kind || 'Comunicado'}: ${title}`,
+        message: String(body || '').slice(0, 140),
+        data: { type: 'announcement', kind }
+      });
       announcementFormEl.reset();
       if (imageInput) imageInput.value = '';
       carregarComunicados();
@@ -2892,6 +2902,12 @@ if (pollFormEl) {
       return;
     }
 
+    const dataEnqueteFmt = event_date ? new Date(event_date).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : 'Data a definir';
+    enviarNotificacaoOneSignal({
+      title: `Nova enquete: ${title}`,
+      message: `Confirme sua presença! Evento em ${dataEnqueteFmt}.`,
+      data: { type: 'poll' }
+    });
     pollFormEl.reset();
     alert('Enquete publicada com sucesso!');
     carregarEnquetes();
@@ -4282,6 +4298,14 @@ document.getElementById('finSendAppNoticeBtn')?.addEventListener('click', async 
     }, { onConflict: 'student_id,reference_month' });
 
   mostrarMensagem('finModalMessage', 'Aviso enviado exclusivamente para este aluno!', 'success');
+  if (info.alertasAtivos) {
+    enviarNotificacaoOneSignal({
+      title: titulo,
+      message: corpo,
+      external_user_ids: [String(aluno.id)],
+      data: { type: 'payment_notice', reference_month: mesRef }
+    });
+  }
   await carregarFinanceiro();
   await window.abrirModalFinanceiro(aluno.id);
 });
@@ -4897,6 +4921,47 @@ async function sincronizarUsuarioOneSignal(userId) {
       console.warn('Aviso ao vincular usuário no OneSignal:', err);
     }
   });
+}
+
+// Endpoint seguro (Cloudflare Worker) para disparo de push via OneSignal sem expor a REST API Key
+const ONESIGNAL_PUSH_ENDPOINT = window.PUSH_ENDPOINT_URL || '';
+
+async function enviarNotificacaoOneSignal({ title, message, url = '', external_user_ids = null, data = null }) {
+  const endpoint = (window.PUSH_ENDPOINT_URL || ONESIGNAL_PUSH_ENDPOINT || '').trim();
+  if (!endpoint) {
+    console.info('[OneSignal] Defina window.PUSH_ENDPOINT_URL no config.js para disparar notificações push.');
+    return { ok: false, skipped: true };
+  }
+  if (!title || !message) return { ok: false, skipped: true };
+
+  try {
+    const payload = {
+      title: String(title),
+      message: String(message),
+      url: url || window.location.origin
+    };
+    if (Array.isArray(external_user_ids) && external_user_ids.length > 0) {
+      payload.external_user_ids = external_user_ids.map(String);
+    }
+    if (data && typeof data === 'object') {
+      payload.data = data;
+    }
+
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const result = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      console.warn('[OneSignal] Falha ao enviar notificação push:', result);
+    }
+    return { ok: resp.ok, result };
+  } catch (err) {
+    console.warn('[OneSignal] Erro ao chamar endpoint de push:', err);
+    return { ok: false, error: err?.message };
+  }
 }
 
 // ==========================================
