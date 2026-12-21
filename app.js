@@ -193,6 +193,9 @@ async function consultarComCacheRecente({
 // ==========================================
 // LOCALIDADES DO BRASIL (IBGE - ESTADOS E CIDADES)
 // ==========================================
+const IBGE_ESTADOS_URL = 'https://servicodados.ibge.gov.br/api/v1/localidades/estados?orderBy=nome';
+let cacheEstadosIBGE = [];
+
 const ESTADOS_BRASIL_FALLBACK = [
   { id: 12, sigla: 'AC', nome: 'Acre' },
   { id: 27, sigla: 'AL', nome: 'Alagoas' },
