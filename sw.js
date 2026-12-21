@@ -1,11 +1,7 @@
-try {
-  importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
-} catch (err) {
-  console.warn("[SW] Falha ao carregar OneSignalSDK.sw.js:", err);
-}
+importScripts("https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js");
 
-const STATIC_CACHE = "ftbjj-static-v7";
-const RUNTIME_CACHE = "ftbjj-runtime-v7";
+const STATIC_CACHE = "ftbjj-static-v8";
+const RUNTIME_CACHE = "ftbjj-runtime-v8";
 
 const ASSETS = [
   "./",
@@ -93,9 +89,10 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((response) => {
           if (response && response.ok) {
-            const targetCache = ASSETS.includes(`.${url.pathname}`) || url.pathname === "/"
-              ? STATIC_CACHE
-              : RUNTIME_CACHE;
+            const targetCache =
+              ASSETS.includes(`.${url.pathname}`) || url.pathname === "/"
+                ? STATIC_CACHE
+                : RUNTIME_CACHE;
             const copy = response.clone();
             caches.open(targetCache).then((cache) => cache.put(request, copy));
           }

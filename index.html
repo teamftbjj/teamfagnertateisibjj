@@ -1360,11 +1360,14 @@
 
   <script src="config.js"></script>
   <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch((err) => {
+          console.warn("[SW] Falha ao registrar:", err);
+        });
+      });
+    }
+  </script>
 </body>
 </html>
-
-<ElicitationsGroup message="Como você quer continuar agora?">
-  <Elicitation label="Revisar darBaixaRapidaMensalidade" query="Como deixar darBaixaRapidaMensalidade e lançamentos financeiros sincronizados com cache e resumo?"/>
-  <Elicitation label="Revisar carregarMinhaOfensivaTreinos" query="Como otimizar carregarMinhaOfensivaTreinos com cache e cálculo rápido de sequência de treinos?"/>
-  <Elicitation label="Conferir se há funções duplicadas no app.js" query="Como revisar rapidamente meu app.js para evitar funções duplicadas ou erros de carregamento?"/>
-</ElicitationsGroup>
