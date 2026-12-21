@@ -1,9 +1,9 @@
 {
-  "id": "./",
+  "id": "/",
   "name": "Fagner Tateisi BJJ",
   "short_name": "FT BJJ",
-  "scope": "./",
-  "start_url": "./",
+  "scope": "/",
+  "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#0b0b0c",
@@ -11,31 +11,22 @@
   "description": "Aplicativo oficial Fagner Tateisi BJJ",
   "icons": [
     {
-      "src": "./icon-192.png",
+      "src": "/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "./icon-512.png",
+      "src": "/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     }
-  ],
-  "screenshots": [
-  {
-    "src": "./screenshot-login.png",
-    "sizes": "1344x761",
-    "type": "image/png",
-    "form_factor": "wide",
-    "label": "Tela de entrada do aplicativo Fagner Tateisi BJJ"
-  }
-]
+  ]
 }
