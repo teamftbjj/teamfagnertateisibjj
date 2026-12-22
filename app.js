@@ -5704,6 +5704,7 @@ if (adminEditForm) {
       health_issue_details: has_health_issue ? (document.getElementById('editHealthDetails')?.value || null) : null,
       photo_authorization: document.getElementById('editPhotoAuth') ? document.getElementById('editPhotoAuth').value === 'true' : true,
       is_active: document.getElementById('editIsActive')?.value === 'true',
+      role: document.getElementById('editRole')?.value || 'student',
       updated_at: new Date()
     };
 
