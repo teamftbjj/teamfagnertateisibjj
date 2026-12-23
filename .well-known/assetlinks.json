@@ -2,7 +2,7 @@
       "relation": ["delegate_permission/common.handle_all_urls"],
       "target": {
         "namespace": "android_app",
-        "package_name": "com.teamfagnertateisi.app",
-        "sha256_cert_fingerprints": ["BE:90:D9:43:B9:B0:FF:49:6B:3A:63:25:D0:B3:3A:D2:C4:F5:35:AC:7D:78:D7:85:E7:3C:AC:FE:9E:E7:56:CD"]
+        "package_name": "dev.workers.teamftbjj.teamfagnertateisibjj.twa",
+        "sha256_cert_fingerprints": ["1C:AB:C2:69:40:99:AC:08:EC:A5:28:08:A4:F2:2D:9A:A7:73:C8:3F:A9:2C:E7:32:69:2E:09:1B:74:CD:2F:4A"]
       }
     }]
