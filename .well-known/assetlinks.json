@@ -1,8 +1,13 @@
-[{
-      "relation": ["delegate_permission/common.handle_all_urls"],
-      "target": {
-        "namespace": "android_app",
-        "package_name": "dev.workers.teamftbjj.teamfagnertateisibjj.twa",
-        "sha256_cert_fingerprints": ["1C:AB:C2:69:40:99:AC:08:EC:A5:28:08:A4:F2:2D:9A:A7:73:C8:3F:A9:2C:E7:32:69:2E:09:1B:74:CD:2F:4A"]
-      }
-    }]
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "dev.workers.teamftbjj.teamfagnertateisibjj.twa",
+      "sha256_cert_fingerprints": [
+        "1C:AB:C2:69:40:99:AC:08:EC:A5:28:08:A4:F2:2D:9A:A7:73:C8:3F:A9:2C:E7:32:69:2E:09:1B:74:CD:2F:4A",
+        "90:02:3C:91:6A:68:F7:53:6B:84:70:6B:E7:09:F2:CA:37:77:74:EF:71:F2:29:86:35:E2:ED:57:B4:96:15:5C"
+      ]
+    }
+  }
+]
